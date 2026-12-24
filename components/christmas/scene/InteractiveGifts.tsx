@@ -236,7 +236,7 @@ function GiftBox({
       const bob = Math.sin(t * 2.6 + gift.rotationY * 3) * 0.018;
       letterGroupRef.current.position.y = THREE.MathUtils.lerp(
         baseHeight * 0.55,
-        h + 0.28 + bob + hoverBoost,
+        h + 0.32 + bob + hoverBoost,
         o
       );
       letterGroupRef.current.rotation.y = Math.sin(t * 1.3 + gift.rotationY) * 0.14;

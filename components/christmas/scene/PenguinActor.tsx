@@ -220,6 +220,7 @@ export function PenguinActor({
     if (!root || !tilt) return;
 
     const dt = Math.min(delta, 0.05);
+    const animDt = Math.min(delta, 0.12);
     const t = state.clock.elapsedTime;
     const pBody = physicsWorldRef.current.penguin;
 
@@ -506,7 +507,7 @@ export function PenguinActor({
     const isSpinning = spinImpulseRef.current > 0.001;
 
     if (cameoStageRef.current === 'idle') {
-      cameoTimerRef.current -= dt;
+      cameoTimerRef.current -= animDt;
       pBody.x = THREE.MathUtils.lerp(pBody.x, customHomeRef.current.x, dt * 5);
       pBody.z = THREE.MathUtils.lerp(pBody.z, customHomeRef.current.z, dt * 5);
       pBody.vx = 0;
@@ -538,7 +539,7 @@ export function PenguinActor({
       duration: number,
       next: CameoStage
     ): boolean => {
-      cameoProgressRef.current += dt / duration;
+      cameoProgressRef.current += animDt / duration;
       const p = Math.min(1, cameoProgressRef.current);
       const u = easeInOutCubic(p);
 
@@ -550,7 +551,11 @@ export function PenguinActor({
       const len = Math.max(0.01, Math.hypot(dirX, dirZ));
       const perpX = -dirZ / len;
       const perpZ = dirX / len;
-      const slalom = Math.sin(p * Math.PI * 2) * 0.22 * Math.sin(p * Math.PI);
+      // Graceful forward skate arc (+Z when moving left->right) plus subtle figure-skate S-carve
+      const forwardSign = dirX >= 0 ? 1 : -1;
+      const slalom =
+        Math.sin(p * Math.PI) * 0.42 * forwardSign +
+        Math.sin(p * Math.PI * 2) * 0.12;
 
       const targetX = THREE.MathUtils.lerp(from.x, to.x, u) + perpX * slalom;
       const targetZ = THREE.MathUtils.lerp(from.z, to.z, u) + perpZ * slalom;
@@ -595,10 +600,10 @@ export function PenguinActor({
     };
 
     if (cameoStageRef.current === 'to_snowman') {
-      skateStep(customHomeRef.current, snowmanVisitVec, 3.6, 'greet');
+      skateStep(customHomeRef.current, snowmanVisitVec, 3.2, 'greet');
     } else if (cameoStageRef.current === 'greet') {
       // Dwell long enough for the penguin & snowman bubble conversation to play out comfortably!
-      cameoProgressRef.current += dt / 9.4;
+      cameoProgressRef.current += animDt / 9.4;
       const p = Math.min(1, cameoProgressRef.current);
       pBody.x = snowmanVisitVec.x;
       pBody.z = snowmanVisitVec.z;

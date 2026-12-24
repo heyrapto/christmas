@@ -124,7 +124,10 @@ export function SnowmanActor({
 
       {speechText && (
         <Html position={[-0.08, 1.34, 0]} center zIndexRange={[45, 0]}>
-          <div className="animate-bubble-pop pointer-events-none relative w-max max-w-[168px] rounded-2xl border border-[#c8d8e8]/75 bg-[#f7fafe] px-3.5 py-2 text-center font-serif text-xs leading-snug font-semibold text-[#1f2938] shadow-[0_10px_28px_rgba(0,0,0,0.48)] sm:max-w-[220px] sm:px-4 sm:text-sm">
+          <div
+            data-testid="snowman-bubble"
+            className="animate-bubble-pop pointer-events-none relative w-max max-w-[168px] rounded-2xl border border-[#c8d8e8]/75 bg-[#f7fafe] px-3.5 py-2 text-center font-serif text-xs leading-snug font-semibold text-[#1f2938] shadow-[0_10px_28px_rgba(0,0,0,0.48)] sm:max-w-[220px] sm:px-4 sm:text-sm"
+          >
             {speechText}
             <span className="absolute -bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-r border-b border-[#c8d8e8]/75 bg-[#f7fafe]" />
           </div>

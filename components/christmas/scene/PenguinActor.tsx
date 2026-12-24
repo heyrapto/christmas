@@ -666,6 +666,7 @@ export function PenguinActor({
       {activeBubble && (
         <Html position={[0.02, 1.44, 0]} center zIndexRange={[50, 0]}>
           <div
+            data-testid="penguin-bubble"
             className={`animate-bubble-pop pointer-events-none relative w-max rounded-2xl border-2 border-[#e5c488] bg-[#fffaf0] text-center font-serif font-bold tracking-wide text-[#3b0f14] shadow-[0_12px_32px_rgba(0,0,0,0.55)] ${
               activeBubble === 'Hi!'
                 ? 'px-5 py-2 text-xl sm:text-2xl'

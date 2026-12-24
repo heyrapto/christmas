@@ -22,16 +22,16 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
   varying vec3 vLocalPos;
 
   void main() {
-    // Vertical & radial glow centered softly behind the Christmas tree
-    float horizon = exp(-pow((vLocalPos.y + 0.04) * 3.1, 2.0));
-    float centerGlow = pow(max(0.0, dot(normalize(vLocalPos), normalize(vec3(0.04, 0.05, -1.0)))), 3.4);
+    // 360-degree warm horizon glow with deeper cocoa-amber warmth around the clearing
+    float horizon = exp(-pow((vLocalPos.y + 0.04) * 3.0, 2.0));
+    float centerGlow = pow(max(0.0, dot(normalize(vLocalPos), normalize(vec3(0.04, 0.05, -1.0)))), 2.8);
 
-    vec3 deepEdge = vec3(0.028, 0.015, 0.014);      // Darkest warm chocolate-charcoal edge
-    vec3 midCharcoal = vec3(0.085, 0.047, 0.040);   // Rich espresso charcoal
+    vec3 deepEdge = vec3(0.028, 0.015, 0.014);      // Darkest warm chocolate-charcoal zenith
+    vec3 midCharcoal = vec3(0.105, 0.058, 0.048);   // Rich espresso horizon glow all around
     vec3 warmHearth = vec3(0.205, 0.112, 0.082);    // Cozy warm cocoa-amber center glow
 
-    vec3 col = mix(deepEdge, midCharcoal, clamp(horizon * 0.85, 0.0, 1.0));
-    col = mix(col, warmHearth, clamp(centerGlow * 0.72 + horizon * centerGlow * 0.35, 0.0, 1.0));
+    vec3 col = mix(deepEdge, midCharcoal, clamp(horizon * 0.9, 0.0, 1.0));
+    col = mix(col, warmHearth, clamp(centerGlow * 0.58 + horizon * centerGlow * 0.35, 0.0, 1.0));
 
     // Subtle upper-sky starlight dust (soft circular points, warm champagne)
     vec2 starUv = vLocalPos.xy * 55.0 + vec2(vLocalPos.z * 19.0, -vLocalPos.z * 13.0);

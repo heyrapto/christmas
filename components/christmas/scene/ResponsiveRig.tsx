@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { ExperiencePhase } from '../types';
-import { SceneLayout } from './responsiveLayout';
+import { LayoutTier, SceneLayout } from './responsiveLayout';
 
 interface ResponsiveRigProps {
   phase: ExperiencePhase;
@@ -15,8 +15,8 @@ interface ResponsiveRigProps {
 }
 
 /**
- * Responsive camera framing and gentle post-reveal orbit controls driven by SceneLayout
- * so all models fit harmoniously on portrait phones, landscape phones, tablets, and desktops.
+ * Responsive camera framing and smooth, uninterrupted 360-degree OrbitControls
+ * across portrait phones, landscape phones, tablets, and desktops.
  */
 export function ResponsiveRig({
   phase,
@@ -25,8 +25,8 @@ export function ResponsiveRig({
 }: ResponsiveRigProps) {
   const { camera } = useThree();
   const controlsRef = useRef<OrbitControlsImpl>(null);
-  const pointerNorm = useRef({ x: 0, y: 0 });
-  const userInteractingRef = useRef(false);
+  const lastTierRef = useRef<LayoutTier | null>(null);
+  const userHasOrbitedRef = useRef(false);
 
   const basePos = useMemo(() => new THREE.Vector3(...layout.cameraPos), [layout.cameraPos]);
   const baseTarget = useMemo(
@@ -34,61 +34,49 @@ export function ResponsiveRig({
     [layout.cameraTarget]
   );
 
+  // Sync framing on initial load, before reveal, or when device orientation tier changes
   useEffect(() => {
-    camera.position.copy(basePos);
-    camera.lookAt(baseTarget);
+    const tierChanged = lastTierRef.current !== layout.tier;
+    lastTierRef.current = layout.tier;
+
+    if (phase !== 'revealed' || (!userHasOrbitedRef.current && tierChanged)) {
+      camera.position.copy(basePos);
+      camera.lookAt(baseTarget);
+      if (controlsRef.current) {
+        controlsRef.current.target.copy(baseTarget);
+        controlsRef.current.update();
+      }
+    }
+  }, [camera, basePos, baseTarget, layout.tier, phase]);
+
+  // Keep camera cleanly locked on the curtain stage only prior to full reveal;
+  // once revealed, OrbitControls owns the camera with zero competing writes.
+  useFrame((state, delta) => {
+    if (phase === 'revealed') return;
+    const cam = state.camera;
+    cam.position.lerp(basePos, Math.min(1, delta * 5));
+    cam.lookAt(baseTarget);
     if (controlsRef.current) {
       controlsRef.current.target.copy(baseTarget);
-      controlsRef.current.update();
     }
-  }, [camera, basePos, baseTarget]);
-
-  useEffect(() => {
-    const onPointerMove = (e: PointerEvent) => {
-      pointerNorm.current.x = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
-      pointerNorm.current.y = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
-    };
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    return () => window.removeEventListener('pointermove', onPointerMove);
-  }, []);
-
-  useFrame((state, delta) => {
-    const cam = state.camera;
-    if (phase !== 'revealed') {
-      cam.position.lerp(basePos, Math.min(1, delta * 4));
-      cam.lookAt(baseTarget);
-      return;
-    }
-
-    if (userInteractingRef.current) return;
-
-    const t = state.clock.elapsedTime;
-    const swayScale = layout.tier === 'mobile_portrait' ? 0.12 : 0.24;
-    const desiredX = basePos.x + pointerNorm.current.x * swayScale + Math.sin(t * 0.32) * 0.06;
-    const desiredY = basePos.y - pointerNorm.current.y * 0.08 + Math.cos(t * 0.26) * 0.03;
-
-    cam.position.x = THREE.MathUtils.lerp(cam.position.x, desiredX, Math.min(1, delta * 1.4));
-    cam.position.y = THREE.MathUtils.lerp(cam.position.y, desiredY, Math.min(1, delta * 1.4));
   });
 
   return (
     <OrbitControls
       ref={controlsRef}
+      makeDefault
       enabled={phase === 'revealed' && !isDraggingObject}
       enablePan={false}
       enableDamping
-      dampingFactor={0.055}
+      dampingFactor={0.075}
+      rotateSpeed={0.85}
+      zoomSpeed={0.85}
       minDistance={layout.minDistance}
       maxDistance={layout.maxDistance}
-      minPolarAngle={Math.PI * 0.24}
+      minPolarAngle={Math.PI * 0.14}
       maxPolarAngle={Math.PI * 0.485}
-      minAzimuthAngle={-0.62}
-      maxAzimuthAngle={0.62}
       onStart={() => {
-        userInteractingRef.current = true;
-      }}
-      onEnd={() => {
-        userInteractingRef.current = false;
+        userHasOrbitedRef.current = true;
       }}
     />
   );

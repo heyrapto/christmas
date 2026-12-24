@@ -5,11 +5,14 @@ import { useGLTF } from '@react-three/drei';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { LightPattern } from '../types';
+import { ScenePhysicsWorld } from './scenePhysics';
 
 const TREE_GLB = '/Low_Poly_Tree_1_Snow_Decorated.glb';
 
 interface ChristmasTreeSceneProps {
+  treeScale: number;
   lightPattern: LightPattern;
+  physicsWorldRef: React.MutableRefObject<ScenePhysicsWorld>;
   onToggleLights: () => void;
   onOrnamentHoverChange?: (hovered: boolean) => void;
   onSparkleBurst: (point: [number, number, number], palette?: 'snow' | 'gold') => void;
@@ -54,14 +57,16 @@ function createRadialGlowTexture(innerHex: string, midHex: string) {
  * enhanced with dynamic string light patterns, glowing star aura, and hoverable ornaments.
  */
 export function ChristmasTreeScene({
+  treeScale,
   lightPattern,
+  physicsWorldRef,
   onToggleLights,
   onOrnamentHoverChange,
   onSparkleBurst,
   canInteract,
 }: ChristmasTreeSceneProps) {
   const gltf = useGLTF(TREE_GLB);
-  const treeScale = 1.38;
+  const treePivotRef = useRef<THREE.Group>(null);
 
   const [baublesHovered, setBaublesHovered] = useState(false);
   const [hoveredAccentIdx, setHoveredAccentIdx] = useState<number | null>(null);
@@ -229,6 +234,13 @@ export function ChristmasTreeScene({
       const mat = hoverSpotRef.current.material as THREE.SpriteMaterial;
       mat.opacity = THREE.MathUtils.lerp(mat.opacity, targetOpacity, dt * 10);
       hoverSpotRef.current.position.lerp(hoverTargetPos.current, dt * 14);
+    }
+
+    // Apply physical spring-damper impact sway when bumped by the penguin or boxes
+    if (treePivotRef.current) {
+      const { shakeX, shakeZ } = physicsWorldRef.current.tree;
+      treePivotRef.current.rotation.z = -shakeX * 0.06;
+      treePivotRef.current.rotation.x = shakeZ * 0.06;
     }
   });
 

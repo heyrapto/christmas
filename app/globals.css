@@ -57,3 +57,23 @@ canvas {
 .animate-merry-title {
   animation: merry-fade-in 1.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
+
+@keyframes letter-unfold {
+  0% {
+    opacity: 0;
+    transform: perspective(1400px) rotateX(-38deg) scaleY(0.28) scaleX(0.62);
+  }
+  55% {
+    opacity: 1;
+    transform: perspective(1400px) rotateX(6deg) scaleY(1.02) scaleX(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1400px) rotateX(0deg) scale(1);
+  }
+}
+
+.animate-letter-unfold {
+  transform-origin: center top;
+  animation: letter-unfold 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}

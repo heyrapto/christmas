@@ -99,18 +99,18 @@ export function SceneHUD({
         </div>
       )}
 
-      {/* Subtle bottom-left light pattern notice & discovery whisper */}
+      {/* Subtle bottom-center discovery whisper & light pattern notice */}
       {phase === 'revealed' && (
-        <div className="absolute bottom-5 left-5 flex flex-col items-start gap-1.5 sm:bottom-7 sm:left-7">
+        <div className="absolute inset-x-0 bottom-16 flex flex-col items-center gap-1.5 px-4 sm:bottom-6">
           <div
             className={`rounded-full border border-[#d8b377]/25 bg-[#1b0e0c]/65 px-3.5 py-1.5 text-[11px] tracking-[0.16em] text-[#f0d8b2] uppercase backdrop-blur-md transition-all duration-500 ${
-              patternNoticeVisible ? 'translate-y-0 opacity-100' : 'translate-y-1 opacity-0'
+              patternNoticeVisible ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-1 opacity-0'
             }`}
           >
             Lights: {LIGHT_PATTERN_LABELS[lightPattern]}
           </div>
-          <p className="rounded-full border border-[#d8b377]/20 bg-[#1c0d0c]/58 px-3 py-1 text-[11px] tracking-[0.1em] text-[#f2dfc2]/80 backdrop-blur-md transition-opacity duration-700">
-            Click the tree, gifts, snowman, or snow
+          <p className="rounded-full border border-[#d8b377]/20 bg-[#1c0d0c]/58 px-3.5 py-1 text-center text-[11px] tracking-[0.08em] text-[#f2dfc2]/80 backdrop-blur-md transition-opacity duration-700">
+            Click gifts for letters · Drag gifts or skate penguin · Click tree or snow
           </p>
         </div>
       )}

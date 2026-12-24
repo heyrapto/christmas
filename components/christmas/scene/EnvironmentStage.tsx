@@ -3,6 +3,7 @@
 import { ThreeEvent } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { getSnowSurfaceY } from './snowSurface';
 
 interface EnvironmentStageProps {
   onSceneClick: (point: [number, number, number], palette?: 'snow' | 'gold') => void;
@@ -73,15 +74,7 @@ export function EnvironmentStage({ onSceneClick, canInteract }: EnvironmentStage
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
-      const r = Math.hypot(x, z);
-      // Keep the central clearing flat around the tree/presents/snowman, gentle drifts outward
-      const outerWeight = THREE.MathUtils.smoothstep(r, 1.9, 7.2);
-      const drift =
-        (Math.sin(x * 0.7 + 0.4) * Math.cos(z * 0.62 - 0.3) * 0.14 +
-          Math.sin(x * 1.45 - z * 1.15) * 0.04) *
-        outerWeight;
-      const treeMound = Math.exp(-r * r * 0.85) * 0.02;
-      pos.setY(i, drift + treeMound);
+      pos.setY(i, getSnowSurfaceY(x, z));
     }
     geom.computeVertexNormals();
 
@@ -185,7 +178,7 @@ export function EnvironmentStage({ onSceneClick, canInteract }: EnvironmentStage
       <mesh
         geometry={groundGeometry}
         receiveShadow
-        position={[0.25, -0.002, -0.25]}
+        position={[0, 0, 0]}
         onPointerDown={handlePointerDown}
         onPointerUp={(e) => handlePointerUp(e, 'snow')}
       >

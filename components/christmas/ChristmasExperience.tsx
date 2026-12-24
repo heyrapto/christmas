@@ -5,6 +5,7 @@ import { Canvas } from '@react-three/fiber';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useChristmasAudio } from './audio/useChristmasAudio';
+import { CHRISTMAS_LETTERS } from './data/christmasLetters';
 import { ChristmasTreeScene } from './scene/ChristmasTreeScene';
 import { EnvironmentStage } from './scene/EnvironmentStage';
 import { InteractiveGifts } from './scene/InteractiveGifts';
@@ -19,6 +20,7 @@ import {
   LightPattern,
   SnowBurstEvent,
 } from './types';
+import { ChristmasLetterModal } from './ui/ChristmasLetterModal';
 import { SceneHUD } from './ui/SceneHUD';
 
 function SceneReadinessWatcher({ onReady }: { onReady: () => void }) {
@@ -47,6 +49,8 @@ export default function ChristmasExperience() {
   const [lightPattern, setLightPattern] = useState<LightPattern>('warm_glow');
   const [patternNoticeVisible, setPatternNoticeVisible] = useState(false);
   const [showMerryChristmas, setShowMerryChristmas] = useState(false);
+  const [activeLetterId, setActiveLetterId] = useState<string | null>(null);
+  const [isDraggingObject, setIsDraggingObject] = useState(false);
   const [burstEvents, setBurstEvents] = useState<SnowBurstEvent[]>([]);
   const [greetSignal, setGreetSignal] = useState(0);
   const [isMobile, setIsMobile] = useState(false);
@@ -136,14 +140,30 @@ export default function ChristmasExperience() {
     [playSparkleChime, spawnBurst]
   );
 
+  const handleSnowWake = useCallback(
+    (point: [number, number, number]) => {
+      spawnBurst(point, 'snow');
+    },
+    [spawnBurst]
+  );
+
   const handleGreetSnowman = useCallback(() => {
     setGreetSignal((s) => s + 1);
   }, []);
 
-  const canInteract = phase === 'revealed';
+  const handleSelectLetter = useCallback(
+    (giftId: string) => {
+      setActiveLetterId(giftId);
+      playSparkleChime('gift');
+    },
+    [playSparkleChime]
+  );
+
+  const canInteract = phase === 'revealed' && activeLetterId === null;
+  const activeLetter = activeLetterId ? CHRISTMAS_LETTERS[activeLetterId] ?? null : null;
 
   return (
-    <main className="relative h-dvh w-screen overflow-hidden bg-[#19080a]">
+    <main className="relative h-dvh w-screen select-none overflow-hidden bg-[#19080a]">
       <Canvas
         shadows
         dpr={isMobile ? [1, 1.5] : [1, 2]}
@@ -155,7 +175,7 @@ export default function ChristmasExperience() {
           toneMappingExposure: 1.08,
         }}
       >
-        <ResponsiveRig phase={phase} />
+        <ResponsiveRig phase={phase} isDraggingObject={isDraggingObject} />
 
         {/* Closed velvet curtains stay visible immediately even while GLBs stream in */}
         <VelvetCurtains
@@ -176,7 +196,13 @@ export default function ChristmasExperience() {
             canInteract={canInteract}
           />
 
-          <InteractiveGifts onGiftOpen={handleGiftOpen} canInteract={canInteract} />
+          <InteractiveGifts
+            onGiftOpen={handleGiftOpen}
+            onSelectLetter={handleSelectLetter}
+            onDragStateChange={setIsDraggingObject}
+            onSnowDrop={(pt) => handleSnowBurst(pt, 'snow')}
+            canInteract={canInteract}
+          />
 
           <SnowmanActor
             position={isMobile ? [1.36, 0, 0.96] : [2.35, 0, 0.35]}
@@ -194,6 +220,8 @@ export default function ChristmasExperience() {
             onRevealComplete={handleRevealComplete}
             onGreetSnowman={handleGreetSnowman}
             onSparkleBurst={handleSnowBurst}
+            onSnowWake={handleSnowWake}
+            onDragStateChange={setIsDraggingObject}
           />
         </Suspense>
       </Canvas>
@@ -207,6 +235,11 @@ export default function ChristmasExperience() {
         patternNoticeVisible={patternNoticeVisible}
         onEnterChristmas={handleEnterChristmas}
         onToggleMusic={() => void toggleMusic()}
+      />
+
+      <ChristmasLetterModal
+        letter={activeLetter}
+        onClose={() => setActiveLetterId(null)}
       />
     </main>
   );

@@ -4,6 +4,7 @@ import { ThreeEvent, useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { getSnowSurfaceY } from './snowSurface';
 
 const SNOWMAN_GLB = '/pixellabs-snowman-3549.glb';
 
@@ -70,8 +71,9 @@ export function SnowmanActor({
     const cheerBounce = Math.abs(Math.sin(cheerRef.current * Math.PI * 2.5)) * cheerRef.current * 0.14;
     const cheerTilt = Math.sin(cheerRef.current * Math.PI * 4) * cheerRef.current * 0.09;
 
-    // Subtle breathing and cozy sway
-    root.position.y = position[1] + cheerBounce;
+    // Subtle breathing and cozy sway rooted on the snow surface
+    const groundY = getSnowSurfaceY(position[0], position[2]);
+    root.position.y = groundY + cheerBounce;
     root.rotation.z = Math.sin(t * 1.35) * 0.028 + cheerTilt;
     root.rotation.x = Math.sin(t * 0.9) * 0.018;
     const targetScale = hovered && canInteract ? 1.43 : 1.38;

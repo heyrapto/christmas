@@ -9,13 +9,14 @@ import { ExperiencePhase } from '../types';
 
 interface ResponsiveRigProps {
   phase: ExperiencePhase;
+  isDraggingObject?: boolean;
 }
 
 /**
  * Responsive camera framing and gentle post-reveal orbit controls
  * that keep the tree, gifts, snowman, and penguin balanced on desktop and mobile.
  */
-export function ResponsiveRig({ phase }: ResponsiveRigProps) {
+export function ResponsiveRig({ phase, isDraggingObject = false }: ResponsiveRigProps) {
   const { camera, size } = useThree();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const pointerNorm = useRef({ x: 0, y: 0 });
@@ -77,7 +78,7 @@ export function ResponsiveRig({ phase }: ResponsiveRigProps) {
   return (
     <OrbitControls
       ref={controlsRef}
-      enabled={phase === 'revealed'}
+      enabled={phase === 'revealed' && !isDraggingObject}
       enablePan={false}
       enableDamping
       dampingFactor={0.055}

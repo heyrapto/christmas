@@ -1,16 +1,23 @@
 'use client';
 
 import { useProgress } from '@react-three/drei';
-import { Canvas } from '@react-three/fiber';
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useChristmasAudio } from './audio/useChristmasAudio';
 import { CHRISTMAS_LETTERS } from './data/christmasLetters';
+import { PENGUIN_SNOWMAN_CONVERSATIONS } from './data/conversations';
 import { ChristmasTreeScene } from './scene/ChristmasTreeScene';
 import { EnvironmentStage } from './scene/EnvironmentStage';
 import { InteractiveGifts } from './scene/InteractiveGifts';
 import { PenguinActor } from './scene/PenguinActor';
+import { getSceneLayout } from './scene/responsiveLayout';
 import { ResponsiveRig } from './scene/ResponsiveRig';
+import {
+  createPhysicsWorld,
+  ScenePhysicsWorld,
+  stepScenePhysics,
+} from './scene/scenePhysics';
 import { SnowmanActor } from './scene/SnowmanActor';
 import { SnowSystem } from './scene/SnowSystem';
 import { VelvetCurtains } from './scene/VelvetCurtains';
@@ -26,7 +33,6 @@ import { SceneHUD } from './ui/SceneHUD';
 function SceneReadinessWatcher({ onReady }: { onReady: () => void }) {
   const firedRef = useRef(false);
 
-  // Commits only once all sibling useGLTF models inside <Suspense> have resolved
   useEffect(() => {
     const id = requestAnimationFrame(() => {
       if (!firedRef.current) {
@@ -40,9 +46,27 @@ function SceneReadinessWatcher({ onReady }: { onReady: () => void }) {
   return null;
 }
 
+function PhysicsStepper({
+  physicsWorldRef,
+  active,
+}: {
+  physicsWorldRef: React.MutableRefObject<ScenePhysicsWorld>;
+  active: boolean;
+}) {
+  useFrame((_, delta) => {
+    if (!active) return;
+    stepScenePhysics(physicsWorldRef.current, delta);
+  });
+  return null;
+}
+
 /**
- * Full-screen interactive 3D Christmas world combining the velvet curtain opening,
- * penguin cameo performance, glowing Christmas tree, presents, snowman, snow, and music.
+ * Full-screen interactive 3D Christmas world combining:
+ * - Velvet curtain reveal with ice-skating penguin & "Hi!" greeting
+ * - Responsive camera & proportional scales across desktop and mobile devices
+ * - Real-time ground-plane rigid-body collisions (gifts, tree, snowman, skating penguin)
+ * - Alternating speech-bubble conversations between the penguin and snowman
+ * - Unfolding heirloom Christmas letters inside each present
  */
 export default function ChristmasExperience() {
   const [phase, setPhase] = useState<ExperiencePhase>('loading');
@@ -53,22 +77,53 @@ export default function ChristmasExperience() {
   const [isDraggingObject, setIsDraggingObject] = useState(false);
   const [burstEvents, setBurstEvents] = useState<SnowBurstEvent[]>([]);
   const [greetSignal, setGreetSignal] = useState(0);
-  const [isMobile, setIsMobile] = useState(false);
+  const [viewport, setViewport] = useState({ width: 1280, height: 800 });
+
+  const [penguinSpeech, setPenguinSpeech] = useState<string | null>(null);
+  const [snowmanSpeech, setSnowmanSpeech] = useState<string | null>(null);
 
   const { progress } = useProgress();
+  const physicsWorldRef = useRef<ScenePhysicsWorld>(createPhysicsWorld());
   const openProgressRef = useRef(0);
   const tugStrengthRef = useRef(0);
   const burstIdRef = useRef(1);
   const patternTimerRef = useRef<number | null>(null);
+  const dialogueTimersRef = useRef<number[]>([]);
+  const bonkTimerRef = useRef<number | null>(null);
+  const convoIndexRef = useRef(0);
+  const lastConvoTimeRef = useRef(0);
 
   const { isPlaying, unlockAudio, startMusic, toggleMusic, playSparkleChime } =
     useChristmasAudio();
 
   useEffect(() => {
-    const updateMobile = () => setIsMobile(window.innerWidth < 768);
-    updateMobile();
-    window.addEventListener('resize', updateMobile);
-    return () => window.removeEventListener('resize', updateMobile);
+    const updateViewport = () =>
+      setViewport({ width: window.innerWidth, height: window.innerHeight });
+    updateViewport();
+    window.addEventListener('resize', updateViewport);
+    return () => window.removeEventListener('resize', updateViewport);
+  }, []);
+
+  const layout = useMemo(
+    () => getSceneLayout(viewport.width, viewport.height),
+    [viewport.width, viewport.height]
+  );
+
+  // Sync responsive world colliders whenever viewport tier changes
+  useEffect(() => {
+    const world = physicsWorldRef.current;
+    world.maxRadius = layout.maxPlayRadius;
+    world.tree.radius = 0.44 * layout.treeScale;
+    world.snowman.x = layout.snowmanPos[0];
+    world.snowman.z = layout.snowmanPos[2];
+    world.snowman.radius = 0.39 * layout.snowmanScale;
+  }, [layout]);
+
+  const clearDialogueTimers = useCallback(() => {
+    for (const id of dialogueTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    dialogueTimersRef.current = [];
   }, []);
 
   useEffect(() => {
@@ -76,8 +131,54 @@ export default function ChristmasExperience() {
       if (patternTimerRef.current !== null) {
         window.clearTimeout(patternTimerRef.current);
       }
+      if (bonkTimerRef.current !== null) {
+        window.clearTimeout(bonkTimerRef.current);
+      }
+      clearDialogueTimers();
     };
-  }, []);
+  }, [clearDialogueTimers]);
+
+  const spawnBurst = useCallback(
+    (origin: [number, number, number], palette: 'snow' | 'gold' = 'snow') => {
+      const id = burstIdRef.current++;
+      setBurstEvents((prev) => [...prev.slice(-8), { id, origin, createdAt: Date.now(), palette }]);
+    },
+    []
+  );
+
+  // Wire physics impact callbacks (tree bonk, gift slide/spin, snowman wobble)
+  useEffect(() => {
+    physicsWorldRef.current.callbacks = {
+      onTreeBump: (point, heavy) => {
+        spawnBurst(point, heavy ? 'gold' : 'snow');
+        playSparkleChime(heavy ? 'lights' : 'snow');
+      },
+      onGiftHit: (point) => {
+        spawnBurst(point, 'snow');
+      },
+      onSnowmanBump: (point, heavy) => {
+        spawnBurst(point, 'snow');
+        if (heavy) {
+          setGreetSignal((s) => s + 1);
+          playSparkleChime('snow');
+        }
+      },
+      onPenguinBonk: (kind) => {
+        // Brief funny reaction bubble when penguin slams into the tree or snowman
+        if (dialogueTimersRef.current.length > 0) return;
+        if (bonkTimerRef.current !== null) {
+          window.clearTimeout(bonkTimerRef.current);
+        }
+        if (kind === 'tree') {
+          setPenguinSpeech('Whoa—sturdy pine!');
+          bonkTimerRef.current = window.setTimeout(() => setPenguinSpeech(null), 1450);
+        } else {
+          setSnowmanSpeech('Easy there, skater!');
+          bonkTimerRef.current = window.setTimeout(() => setSnowmanSpeech(null), 1450);
+        }
+      },
+    };
+  }, [playSparkleChime, spawnBurst]);
 
   const handleSceneReady = useCallback(() => {
     setPhase((prev) => (prev === 'loading' ? 'curtains_closed' : prev));
@@ -100,14 +201,6 @@ export default function ChristmasExperience() {
       setShowMerryChristmas(true);
     }, 280);
   }, []);
-
-  const spawnBurst = useCallback(
-    (origin: [number, number, number], palette: 'snow' | 'gold' = 'snow') => {
-      const id = burstIdRef.current++;
-      setBurstEvents((prev) => [...prev.slice(-6), { id, origin, createdAt: Date.now(), palette }]);
-    },
-    []
-  );
 
   const handleToggleLights = useCallback(() => {
     setLightPattern((prev) => {
@@ -151,6 +244,46 @@ export default function ChristmasExperience() {
     setGreetSignal((s) => s + 1);
   }, []);
 
+  const handleMeetSnowman = useCallback(() => {
+    const now = Date.now();
+    if (now - lastConvoTimeRef.current < 8500) return;
+    lastConvoTimeRef.current = now;
+
+    clearDialogueTimers();
+    if (bonkTimerRef.current !== null) {
+      window.clearTimeout(bonkTimerRef.current);
+      bonkTimerRef.current = null;
+    }
+
+    const lines =
+      PENGUIN_SNOWMAN_CONVERSATIONS[
+        convoIndexRef.current % PENGUIN_SNOWMAN_CONVERSATIONS.length
+      ];
+    convoIndexRef.current += 1;
+
+    let offsetMs = 0;
+    for (const line of lines) {
+      const startId = window.setTimeout(() => {
+        if (line.speaker === 'penguin') {
+          setSnowmanSpeech(null);
+          setPenguinSpeech(line.text);
+        } else {
+          setPenguinSpeech(null);
+          setSnowmanSpeech(line.text);
+        }
+      }, offsetMs);
+      dialogueTimersRef.current.push(startId);
+      offsetMs += line.durationMs;
+    }
+
+    const endId = window.setTimeout(() => {
+      setPenguinSpeech(null);
+      setSnowmanSpeech(null);
+      dialogueTimersRef.current = [];
+    }, offsetMs);
+    dialogueTimersRef.current.push(endId);
+  }, [clearDialogueTimers]);
+
   const handleSelectLetter = useCallback(
     (giftId: string) => {
       setActiveLetterId(giftId);
@@ -159,6 +292,7 @@ export default function ChristmasExperience() {
     [playSparkleChime]
   );
 
+  const isMobile = layout.tier === 'mobile_portrait' || layout.tier === 'mobile_landscape';
   const canInteract = phase === 'revealed' && activeLetterId === null;
   const activeLetter = activeLetterId ? CHRISTMAS_LETTERS[activeLetterId] ?? null : null;
 
@@ -167,7 +301,7 @@ export default function ChristmasExperience() {
       <Canvas
         shadows
         dpr={isMobile ? [1, 1.5] : [1, 2]}
-        camera={{ fov: 42, near: 0.1, far: 65, position: [0, 1.48, 6.15] }}
+        camera={{ fov: 42, near: 0.1, far: 65, position: layout.cameraPos }}
         gl={{
           antialias: true,
           powerPreference: 'high-performance',
@@ -175,7 +309,11 @@ export default function ChristmasExperience() {
           toneMappingExposure: 1.08,
         }}
       >
-        <ResponsiveRig phase={phase} isDraggingObject={isDraggingObject} />
+        <ResponsiveRig
+          phase={phase}
+          layout={layout}
+          isDraggingObject={isDraggingObject}
+        />
 
         {/* Closed velvet curtains stay visible immediately even while GLBs stream in */}
         <VelvetCurtains
@@ -190,13 +328,18 @@ export default function ChristmasExperience() {
           <SceneReadinessWatcher onReady={handleSceneReady} />
 
           <ChristmasTreeScene
+            treeScale={layout.treeScale}
             lightPattern={lightPattern}
+            physicsWorldRef={physicsWorldRef}
             onToggleLights={handleToggleLights}
             onSparkleBurst={handleSnowBurst}
             canInteract={canInteract}
           />
 
           <InteractiveGifts
+            giftScale={layout.giftScale}
+            giftPositions={layout.giftPositions}
+            physicsWorldRef={physicsWorldRef}
             onGiftOpen={handleGiftOpen}
             onSelectLetter={handleSelectLetter}
             onDragStateChange={setIsDraggingObject}
@@ -205,23 +348,34 @@ export default function ChristmasExperience() {
           />
 
           <SnowmanActor
-            position={isMobile ? [1.36, 0, 0.96] : [2.35, 0, 0.35]}
+            position={layout.snowmanPos}
+            snowmanScale={layout.snowmanScale}
+            physicsWorldRef={physicsWorldRef}
             greetSignal={greetSignal}
+            speechText={snowmanSpeech}
             onSparkleBurst={handleSnowBurst}
             canInteract={canInteract}
           />
 
           <PenguinActor
             phase={phase}
-            isCompactViewport={isMobile}
+            layout={layout}
+            physicsWorldRef={physicsWorldRef}
             openProgressRef={openProgressRef}
             tugStrengthRef={tugStrengthRef}
+            speechText={penguinSpeech}
             onCurtainsStartOpening={handleCurtainsStartOpening}
             onRevealComplete={handleRevealComplete}
             onGreetSnowman={handleGreetSnowman}
+            onMeetSnowman={handleMeetSnowman}
             onSparkleBurst={handleSnowBurst}
             onSnowWake={handleSnowWake}
             onDragStateChange={setIsDraggingObject}
+          />
+
+          <PhysicsStepper
+            physicsWorldRef={physicsWorldRef}
+            active={phase === 'revealed'}
           />
         </Suspense>
       </Canvas>

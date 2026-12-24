@@ -1,14 +1,18 @@
 'use client';
 
 import { ThreeEvent, useFrame } from '@react-three/fiber';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { CHRISTMAS_LETTERS } from '../data/christmasLetters';
 import { GiftConfig } from '../types';
+import { ScenePhysicsWorld } from './scenePhysics';
 import { getSnowSurfaceY } from './snowSurface';
 import { useGroundDrag } from './useGroundDrag';
 
 interface InteractiveGiftsProps {
+  giftScale: number;
+  giftPositions: Record<string, [number, number, number]>;
+  physicsWorldRef: React.MutableRefObject<ScenePhysicsWorld>;
   onGiftOpen: (point: [number, number, number]) => void;
   onSelectLetter: (giftId: string) => void;
   onDragStateChange: (dragging: boolean) => void;
@@ -16,51 +20,54 @@ interface InteractiveGiftsProps {
   canInteract: boolean;
 }
 
-const GIFTS: GiftConfig[] = [
+const GIFT_SPECS: Array<Omit<GiftConfig, 'position'> & { mass: number }> = [
   {
     id: 'gift-burgundy',
-    position: [-0.62, 0, 0.76],
     rotationY: 0.36,
     size: [0.42, 0.32, 0.42],
     boxColor: '#56161d',
     ribbonColor: '#deb772',
+    mass: 1.15,
   },
   {
     id: 'gift-espresso',
-    position: [0.52, 0, 0.82],
     rotationY: -0.44,
     size: [0.36, 0.26, 0.36],
     boxColor: '#301a14',
     ribbonColor: '#f3e7d4',
+    mass: 0.95,
   },
   {
     id: 'gift-gold',
-    position: [0.02, 0, 0.94],
     rotationY: 0.14,
     size: [0.3, 0.22, 0.3],
     boxColor: '#a4793c',
     ribbonColor: '#4c131a',
+    mass: 0.72,
   },
   {
     id: 'gift-ivory',
-    position: [-0.94, 0, 0.22],
     rotationY: 0.72,
     size: [0.34, 0.28, 0.32],
     boxColor: '#e6d9c7',
     ribbonColor: '#7a252a',
+    mass: 0.9,
   },
   {
     id: 'gift-wine',
-    position: [0.92, 0, 0.28],
     rotationY: -0.68,
     size: [0.32, 0.24, 0.32],
     boxColor: '#41121a',
     ribbonColor: '#d4a35f',
+    mass: 0.82,
   },
 ];
 
 function GiftBox({
   gift,
+  giftScale,
+  mass,
+  physicsWorldRef,
   onGiftOpen,
   onSelectLetter,
   onDragStateChange,
@@ -68,6 +75,9 @@ function GiftBox({
   canInteract,
 }: {
   gift: GiftConfig;
+  giftScale: number;
+  mass: number;
+  physicsWorldRef: React.MutableRefObject<ScenePhysicsWorld>;
   onGiftOpen: (point: [number, number, number]) => void;
   onSelectLetter: (giftId: string) => void;
   onDragStateChange: (dragging: boolean) => void;
@@ -92,32 +102,76 @@ function GiftBox({
   const lidHeight = Math.max(0.055, h * 0.24);
   const baseHeight = h - lidHeight * 0.55;
   const letterMeta = CHRISTMAS_LETTERS[gift.id];
+  const colliderRadius = Math.hypot(w, d) * 0.45 * giftScale;
+
+  // Register / update rigid body in shared physics world
+  useEffect(() => {
+    const gifts = physicsWorldRef.current.gifts;
+    const existing = gifts[gift.id];
+    if (!existing) {
+      gifts[gift.id] = {
+        id: gift.id,
+        x: gift.position[0],
+        z: gift.position[2],
+        vx: 0,
+        vz: 0,
+        rotationY: gift.rotationY,
+        angVel: 0,
+        radius: colliderRadius,
+        mass,
+        bounceY: 0,
+        bounceVelY: 0,
+        tiltX: 0,
+        tiltZ: 0,
+        isDragging: false,
+        userMoved: false,
+        hitCooldown: 0,
+      };
+    } else {
+      existing.radius = colliderRadius;
+      existing.mass = mass;
+      if (!existing.userMoved) {
+        existing.x = gift.position[0];
+        existing.z = gift.position[2];
+      }
+    }
+  }, [colliderRadius, gift.id, gift.position, gift.rotationY, mass, physicsWorldRef]);
 
   const handleBoxClick = useCallback(() => {
     const nextOpen = !isOpen;
     setIsOpen(nextOpen);
     popImpulseRef.current = 1;
+    const body = physicsWorldRef.current.gifts[gift.id];
+    if (body) {
+      body.bounceVelY = 1.4;
+    }
     if (nextOpen && rootRef.current) {
       onGiftOpen([
         rootRef.current.position.x,
-        h + 0.14,
+        h * giftScale + 0.14,
         rootRef.current.position.z,
       ]);
     }
-  }, [h, isOpen, onGiftOpen]);
+  }, [gift.id, giftScale, h, isOpen, onGiftOpen, physicsWorldRef]);
 
   const handleBoxDrop = useCallback(
-    (pos: [number, number, number]) => {
-      onSnowDrop([pos[0], 0.12, pos[2]]);
+    (pos: [number, number, number], vel: [number, number]) => {
+      const body = physicsWorldRef.current.gifts[gift.id];
+      if (body) {
+        body.isDragging = false;
+        body.userMoved = true;
+        body.vx = vel[0] * 0.72;
+        body.vz = vel[1] * 0.72;
+      }
+      onSnowDrop([pos[0], getSnowSurfaceY(pos[0], pos[2]) + 0.12, pos[2]]);
     },
-    [onSnowDrop]
+    [gift.id, onSnowDrop, physicsWorldRef]
   );
 
-  const { positionRef, isDragging, handlePointerDown } = useGroundDrag({
+  const { positionRef, velocityRef, isDragging, handlePointerDown } = useGroundDrag({
     enabled: canInteract,
     initialPosition: gift.position,
-    minRadiusFromTree: 0.52,
-    maxRadius: 3.4,
+    maxRadius: 3.5,
     onDragStateChange,
     onClick: handleBoxClick,
     onDrop: handleBoxDrop,
@@ -130,21 +184,28 @@ function GiftBox({
     openValRef.current = THREE.MathUtils.lerp(openValRef.current, target, dt * 7.5);
     popImpulseRef.current = THREE.MathUtils.lerp(popImpulseRef.current, 0, dt * 6);
 
-    if (rootRef.current) {
-      rootRef.current.position.x = THREE.MathUtils.lerp(
-        rootRef.current.position.x,
-        positionRef.current.x,
-        isDragging ? 0.45 : 0.22
-      );
-      rootRef.current.position.z = THREE.MathUtils.lerp(
-        rootRef.current.position.z,
-        positionRef.current.z,
-        isDragging ? 0.45 : 0.22
-      );
-      rootRef.current.position.y = getSnowSurfaceY(
-        rootRef.current.position.x,
-        rootRef.current.position.z
-      );
+    const body = physicsWorldRef.current.gifts[gift.id];
+    if (body) {
+      body.isDragging = isDragging;
+      if (isDragging) {
+        body.userMoved = true;
+        const nextX = THREE.MathUtils.lerp(body.x, positionRef.current.x, 0.48);
+        const nextZ = THREE.MathUtils.lerp(body.z, positionRef.current.z, 0.48);
+        body.vx = velocityRef.current.vx;
+        body.vz = velocityRef.current.vz;
+        body.x = nextX;
+        body.z = nextZ;
+      }
+      if (rootRef.current) {
+        rootRef.current.position.set(
+          body.x,
+          getSnowSurfaceY(body.x, body.z) + body.bounceY,
+          body.z
+        );
+        rootRef.current.rotation.y = body.rotationY;
+        rootRef.current.rotation.x = body.tiltX;
+        rootRef.current.rotation.z = body.tiltZ;
+      }
     }
 
     if (lidGroupRef.current) {
@@ -155,20 +216,19 @@ function GiftBox({
     }
 
     if (boxGroupRef.current) {
-      const dragSkim = isDragging ? 0.015 : 0;
-      const bounce = Math.sin(popImpulseRef.current * Math.PI) * 0.04;
+      const dragSkim = isDragging ? 0.02 : 0;
+      const bounce = Math.sin(popImpulseRef.current * Math.PI) * 0.035;
       boxGroupRef.current.position.y = THREE.MathUtils.lerp(
         boxGroupRef.current.position.y,
         dragSkim + bounce,
         dt * 12
       );
-      const s = isDragging ? 1.04 : hovered && canInteract ? 1.025 : 1.0;
+      const s = giftScale * (isDragging ? 1.04 : hovered && canInteract ? 1.025 : 1.0);
       boxGroupRef.current.scale.setScalar(
         THREE.MathUtils.lerp(boxGroupRef.current.scale.x, s, dt * 10)
       );
     }
 
-    // Emerging 3D folded Christmas letter floating gently above the open box
     if (letterGroupRef.current) {
       const o = openValRef.current;
       letterGroupRef.current.visible = o > 0.05;
@@ -211,6 +271,7 @@ function GiftBox({
     <group ref={rootRef} position={gift.position} rotation={[0, gift.rotationY, 0]}>
       <group
         ref={boxGroupRef}
+        scale={giftScale}
         onPointerOver={(e) => {
           if (!canInteract) return;
           e.stopPropagation();
@@ -221,7 +282,10 @@ function GiftBox({
           setHovered(false);
           if (!isDragging) document.body.style.cursor = 'auto';
         }}
-        onPointerDown={handlePointerDown}
+        onPointerDown={(e) => {
+          const body = physicsWorldRef.current.gifts[gift.id];
+          handlePointerDown(e, body ? [body.x, body.z] : undefined);
+        }}
       >
         {/* Box body */}
         <mesh position={[0, baseHeight * 0.5, 0]} castShadow receiveShadow>
@@ -310,6 +374,11 @@ function GiftBox({
           onPointerDown={handleLetterPointerDown}
           onPointerUp={handleLetterPointerUp}
         >
+          {/* Invisible comfortable touch/click hit target for the emerging letter */}
+          <mesh>
+            <boxGeometry args={[0.34, 0.24, 0.14]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          </mesh>
           {/* Warm cream parchment envelope */}
           <mesh castShadow>
             <boxGeometry args={[0.24, 0.16, 0.016]} />
@@ -346,10 +415,13 @@ function GiftBox({
 }
 
 /**
- * Cluster of draggable, interactive Christmas presents around the tree base.
- * Opening a present reveals a floating 3D Christmas letter that unfolds on click.
+ * Cluster of draggable, physics-enabled Christmas presents around the tree base.
+ * Presents slide, spin, and knock into one another when bumped by the skating penguin.
  */
 export function InteractiveGifts({
+  giftScale,
+  giftPositions,
+  physicsWorldRef,
   onGiftOpen,
   onSelectLetter,
   onDragStateChange,
@@ -358,10 +430,16 @@ export function InteractiveGifts({
 }: InteractiveGiftsProps) {
   return (
     <group>
-      {GIFTS.map((gift) => (
+      {GIFT_SPECS.map((spec) => (
         <GiftBox
-          key={gift.id}
-          gift={gift}
+          key={spec.id}
+          gift={{
+            ...spec,
+            position: giftPositions[spec.id] ?? [0, 0, 0.85],
+          }}
+          giftScale={giftScale}
+          mass={spec.mass}
+          physicsWorldRef={physicsWorldRef}
           onGiftOpen={onGiftOpen}
           onSelectLetter={onSelectLetter}
           onDragStateChange={onDragStateChange}

@@ -6,37 +6,33 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { ExperiencePhase } from '../types';
+import { SceneLayout } from './responsiveLayout';
 
 interface ResponsiveRigProps {
   phase: ExperiencePhase;
+  layout: SceneLayout;
   isDraggingObject?: boolean;
 }
 
 /**
- * Responsive camera framing and gentle post-reveal orbit controls
- * that keep the tree, gifts, snowman, and penguin balanced on desktop and mobile.
+ * Responsive camera framing and gentle post-reveal orbit controls driven by SceneLayout
+ * so all models fit harmoniously on portrait phones, landscape phones, tablets, and desktops.
  */
-export function ResponsiveRig({ phase, isDraggingObject = false }: ResponsiveRigProps) {
-  const { camera, size } = useThree();
+export function ResponsiveRig({
+  phase,
+  layout,
+  isDraggingObject = false,
+}: ResponsiveRigProps) {
+  const { camera } = useThree();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const pointerNorm = useRef({ x: 0, y: 0 });
   const userInteractingRef = useRef(false);
 
-  const aspect = size.width / Math.max(1, size.height);
-  const isPortrait = aspect < 0.95;
-
-  const { basePos, baseTarget } = useMemo(() => {
-    // Frame tree, gifts, penguin, and snowman cleanly across desktop and narrow mobile portrait
-    const zDist = aspect < 0.62 ? 10.6 : aspect < 0.95 ? 8.6 : aspect < 1.3 ? 7.1 : 6.45;
-    const yCam = isPortrait ? 1.88 : 1.56;
-    const targetX = isPortrait ? 0.06 : 0.28;
-    const targetY = isPortrait ? 1.24 : 1.32;
-
-    return {
-      basePos: new THREE.Vector3(0, yCam, zDist),
-      baseTarget: new THREE.Vector3(targetX, targetY, 0.2),
-    };
-  }, [aspect, isPortrait]);
+  const basePos = useMemo(() => new THREE.Vector3(...layout.cameraPos), [layout.cameraPos]);
+  const baseTarget = useMemo(
+    () => new THREE.Vector3(...layout.cameraTarget),
+    [layout.cameraTarget]
+  );
 
   useEffect(() => {
     camera.position.copy(basePos);
@@ -66,10 +62,10 @@ export function ResponsiveRig({ phase, isDraggingObject = false }: ResponsiveRig
 
     if (userInteractingRef.current) return;
 
-    // Gentle parallax & cinematic breathing when idle
     const t = state.clock.elapsedTime;
-    const desiredX = basePos.x + pointerNorm.current.x * 0.24 + Math.sin(t * 0.32) * 0.08;
-    const desiredY = basePos.y - pointerNorm.current.y * 0.1 + Math.cos(t * 0.26) * 0.04;
+    const swayScale = layout.tier === 'mobile_portrait' ? 0.12 : 0.24;
+    const desiredX = basePos.x + pointerNorm.current.x * swayScale + Math.sin(t * 0.32) * 0.06;
+    const desiredY = basePos.y - pointerNorm.current.y * 0.08 + Math.cos(t * 0.26) * 0.03;
 
     cam.position.x = THREE.MathUtils.lerp(cam.position.x, desiredX, Math.min(1, delta * 1.4));
     cam.position.y = THREE.MathUtils.lerp(cam.position.y, desiredY, Math.min(1, delta * 1.4));
@@ -82,8 +78,8 @@ export function ResponsiveRig({ phase, isDraggingObject = false }: ResponsiveRig
       enablePan={false}
       enableDamping
       dampingFactor={0.055}
-      minDistance={isPortrait ? 5.8 : 4.2}
-      maxDistance={isPortrait ? 11.2 : 8.8}
+      minDistance={layout.minDistance}
+      maxDistance={layout.maxDistance}
       minPolarAngle={Math.PI * 0.24}
       maxPolarAngle={Math.PI * 0.485}
       minAzimuthAngle={-0.62}

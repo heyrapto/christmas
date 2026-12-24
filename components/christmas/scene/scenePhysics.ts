@@ -199,7 +199,7 @@ export function stepScenePhysics(world: ScenePhysicsWorld, rawDelta: number) {
       if (vn < 0) {
         const speed = Math.hypot(penguin.vx, penguin.vz);
         const impactCos = Math.min(1, Math.max(0, -vn / Math.max(0.01, speed)));
-        const isHeavyHit = impactCos > 0.48 && speed > 1.25;
+        const isHeavyHit = impactCos > 0.42 && speed > 0.92;
 
         // Shake tree away from impact angle
         const impulseMag = Math.min(4.5, -vn * 1.15);
@@ -257,7 +257,7 @@ export function stepScenePhysics(world: ScenePhysicsWorld, rawDelta: number) {
       if (vn < 0) {
         const speed = Math.hypot(penguin.vx, penguin.vz);
         const impactCos = Math.min(1, Math.max(0, -vn / Math.max(0.01, speed)));
-        const isBump = impactCos > 0.45 && speed > 1.3;
+        const isBump = impactCos > 0.42 && speed > 0.98;
 
         const wobblePush = Math.min(5.2, -vn * 1.45);
         snowman.wobbleVelX -= nx * wobblePush;

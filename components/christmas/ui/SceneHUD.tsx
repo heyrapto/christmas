@@ -85,39 +85,39 @@ export function SceneHUD({
 
       {/* Graceful "Merry Christmas" reveal in the night sky after curtains open & music plays */}
       {showMerryChristmas && (
-        <div className="pointer-events-none absolute inset-x-0 top-4 flex flex-col items-center justify-center px-4 text-center sm:top-5">
+        <div className="pointer-events-none absolute inset-x-0 top-3 flex flex-col items-center justify-center px-4 text-center sm:top-5">
           <div className="animate-merry-title flex flex-col items-center gap-1">
-            <div className="flex items-center gap-3 opacity-70">
-              <span className="h-px w-8 bg-gradient-to-r from-transparent to-[#e4bf82] sm:w-12" />
+            <div className="flex items-center gap-2.5 opacity-70 sm:gap-3">
+              <span className="h-px w-6 bg-gradient-to-r from-transparent to-[#e4bf82] sm:w-12" />
               <span className="h-1 w-1 rotate-45 bg-[#f2d297]" />
-              <span className="h-px w-8 bg-gradient-to-l from-transparent to-[#e4bf82] sm:w-12" />
+              <span className="h-px w-6 bg-gradient-to-l from-transparent to-[#e4bf82] sm:w-12" />
             </div>
-            <h1 className="font-serif text-2xl font-medium tracking-[0.2em] text-[#f7e7cc] uppercase drop-shadow-[0_4px_24px_rgba(255,210,130,0.32)] sm:text-3xl">
+            <h1 className="font-serif text-xl font-medium tracking-[0.16em] text-[#f7e7cc] uppercase drop-shadow-[0_4px_24px_rgba(255,210,130,0.32)] sm:text-3xl sm:tracking-[0.2em]">
               Merry Christmas
             </h1>
           </div>
         </div>
       )}
 
-      {/* Subtle bottom-center discovery whisper & light pattern notice */}
+      {/* Subtle bottom discovery whisper & light pattern notice */}
       {phase === 'revealed' && (
-        <div className="absolute inset-x-0 bottom-16 flex flex-col items-center gap-1.5 px-4 sm:bottom-6">
+        <div className="absolute inset-x-0 bottom-16 flex flex-col items-center gap-1.5 px-3 md:bottom-6">
           <div
-            className={`rounded-full border border-[#d8b377]/25 bg-[#1b0e0c]/65 px-3.5 py-1.5 text-[11px] tracking-[0.16em] text-[#f0d8b2] uppercase backdrop-blur-md transition-all duration-500 ${
+            className={`rounded-full border border-[#d8b377]/25 bg-[#1b0e0c]/65 px-3 py-1 text-[10px] tracking-[0.14em] text-[#f0d8b2] uppercase backdrop-blur-md transition-all duration-500 sm:px-3.5 sm:py-1.5 sm:text-[11px] sm:tracking-[0.16em] ${
               patternNoticeVisible ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-1 opacity-0'
             }`}
           >
             Lights: {LIGHT_PATTERN_LABELS[lightPattern]}
           </div>
-          <p className="rounded-full border border-[#d8b377]/20 bg-[#1c0d0c]/58 px-3.5 py-1 text-center text-[11px] tracking-[0.08em] text-[#f2dfc2]/80 backdrop-blur-md transition-opacity duration-700">
-            Click gifts for letters · Drag gifts or skate penguin · Click tree or snow
+          <p className="max-w-[calc(100vw-1.5rem)] rounded-full border border-[#d8b377]/20 bg-[#1c0d0c]/60 px-3 py-1 text-center text-[10px] tracking-[0.06em] text-[#f2dfc2]/80 backdrop-blur-md transition-opacity duration-700 md:max-w-[calc(100vw-17rem)] md:px-3.5 md:text-[11px] md:tracking-[0.08em]">
+            Click gifts for letters · Drag boxes or skate penguin · Click tree or snow
           </p>
         </div>
       )}
 
       {/* Bottom-right elegant music toggle */}
       {showMusicControl && (
-        <div className="pointer-events-auto absolute right-5 bottom-5 sm:right-7 sm:bottom-7">
+        <div className="pointer-events-auto absolute right-4 bottom-4 sm:right-7 sm:bottom-7">
           <button
             type="button"
             onClick={onToggleMusic}

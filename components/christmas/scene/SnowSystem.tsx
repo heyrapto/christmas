@@ -32,13 +32,14 @@ const SNOW_VERTEX_SHADER = /* glsl */ `
     pos.x += sin(uTime * (0.45 + aSpeed * 0.25) + aPhase) * 0.28;
     pos.z += cos(uTime * (0.38 + aSpeed * 0.2) + aPhase * 1.37) * 0.22;
 
-    // Fade softly near top and ground
+    // Fade softly near top, ground, and very close to the camera lens
     float groundFade = smoothstep(-0.25, 0.45, pos.y);
     float topFade = 1.0 - smoothstep(6.2, 7.6, pos.y);
-    vAlpha = aAlpha * groundFade * topFade;
 
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
-    gl_PointSize = clamp(aSize * uPixelRatio * (195.0 / max(1.0, -mvPosition.z)), 1.5, 22.0);
+    float nearCameraFade = smoothstep(1.4, 3.0, -mvPosition.z);
+    vAlpha = aAlpha * groundFade * topFade * nearCameraFade;
+    gl_PointSize = clamp(aSize * uPixelRatio * (175.0 / max(1.2, -mvPosition.z)), 1.5, 14.5);
     gl_Position = projectionMatrix * mvPosition;
   }
 `;

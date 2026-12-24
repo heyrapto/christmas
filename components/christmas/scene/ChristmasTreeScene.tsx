@@ -272,7 +272,7 @@ export function ChristmasTreeScene({
   };
 
   return (
-    <group position={[0, 0, 0]}>
+    <group ref={treePivotRef} position={[0, 0, 0]}>
       <group
         scale={treeScale}
         onPointerDown={handlePointerDown}

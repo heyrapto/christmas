@@ -45,42 +45,42 @@ export function ChristmasLetterModal({ letter, onClose }: ChristmasLetterModalPr
         {/* Unfolding top envelope crease shadow */}
         <div className="animate-flap-unfold pointer-events-none h-2 w-full bg-gradient-to-b from-[#b98d4b]/20 to-transparent" />
 
-        <div className="relative flex-1 overflow-y-auto px-7 py-8 sm:px-14 sm:py-12">
+        <div className="relative flex-1 overflow-y-auto px-5 py-6 sm:px-14 sm:py-12">
           {/* Postmark & tradition header */}
-          <div className="flex flex-col items-center gap-3 text-center">
+          <div className="flex flex-col items-center gap-2.5 text-center sm:gap-3">
             <div
-              className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#e9c88c]/70 shadow-[0_4px_14px_rgba(0,0,0,0.28)]"
+              className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#e9c88c]/70 shadow-[0_4px_14px_rgba(0,0,0,0.28)] sm:h-11 sm:w-11"
               style={{ backgroundColor: letter.sealColor }}
             >
               <svg
                 viewBox="0 0 24 24"
                 fill="currentColor"
-                className="h-5 w-5 text-[#f7e2b5]"
+                className="h-4 w-4 text-[#f7e2b5] sm:h-5 sm:w-5"
               >
                 <path d="M12 2.5 14.6 8.6l6.6.6-5 4.4 1.5 6.4L12 16.6 6.3 20l1.5-6.4-5-4.4 6.6-.6L12 2.5Z" />
               </svg>
             </div>
 
-            <span className="text-[11px] font-medium tracking-[0.26em] text-[#7a4b31]/80 uppercase">
+            <span className="text-[10px] font-medium tracking-[0.2em] text-[#7a4b31]/80 uppercase sm:text-[11px] sm:tracking-[0.26em]">
               {letter.traditionLabel} · {letter.postmark}
             </span>
 
             <h2
               id="christmas-letter-title"
-              className="mt-1 font-serif text-3xl font-semibold tracking-wide text-[#421318] sm:text-4xl"
+              className="mt-1 font-serif text-2xl font-semibold tracking-wide text-[#421318] sm:text-4xl"
             >
               {letter.title}
             </h2>
 
             <div className="mt-1 flex items-center gap-3 opacity-60">
-              <span className="h-px w-12 bg-[#8d5c37]" />
+              <span className="h-px w-10 bg-[#8d5c37] sm:w-12" />
               <span className="h-1.5 w-1.5 rotate-45 bg-[#8d5c37]" />
-              <span className="h-px w-12 bg-[#8d5c37]" />
+              <span className="h-px w-10 bg-[#8d5c37] sm:w-12" />
             </div>
           </div>
 
           {/* Letter body */}
-          <div className="mx-auto mt-7 max-w-xl space-y-5 font-serif text-lg leading-relaxed text-[#381b16] sm:mt-8 sm:text-[21px] sm:leading-[1.75]">
+          <div className="mx-auto mt-5 max-w-xl space-y-4 font-serif text-base leading-relaxed text-[#381b16] sm:mt-8 sm:space-y-5 sm:text-[21px] sm:leading-[1.75]">
             <p className="italic text-[#5c2623]">{letter.salutation}</p>
 
             {letter.paragraphs.map((para, idx) => (

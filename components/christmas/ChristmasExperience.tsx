@@ -1,12 +1,12 @@
 'use client';
 
-import { useProgress } from '@react-three/drei';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useChristmasAudio } from './audio/useChristmasAudio';
 import { CHRISTMAS_LETTERS } from './data/christmasLetters';
 import { PENGUIN_SNOWMAN_CONVERSATIONS } from './data/conversations';
+import { detectPerformanceProfile } from './performance';
 import { ChristmasTreeScene } from './scene/ChristmasTreeScene';
 import { EnvironmentStage } from './scene/EnvironmentStage';
 import { InteractiveGifts } from './scene/InteractiveGifts';
@@ -61,6 +61,61 @@ function PhysicsStepper({
 }
 
 /**
+ * Gently lowers device pixel ratio when average frame times stay below ~35fps
+ * and restores it when there is clear headroom. Skips the initial warm-up
+ * period so shader compilation and asset uploads don't trigger a downgrade.
+ */
+function AdaptiveDpr({
+  initial,
+  min,
+  max,
+}: {
+  initial: number;
+  min: number;
+  max: number;
+}) {
+  const setDpr = useThree((state) => state.setDpr);
+  const currentRef = useRef(initial);
+  const accRef = useRef(0);
+  const framesRef = useRef(0);
+  const cooldownRef = useRef(0);
+  const warmupRef = useRef(2.5);
+
+  useFrame((_, delta) => {
+    if (delta > 0.25) return;
+    if (warmupRef.current > 0) {
+      warmupRef.current -= delta;
+      return;
+    }
+    accRef.current += delta;
+    framesRef.current += 1;
+    cooldownRef.current = Math.max(0, cooldownRef.current - delta);
+    if (framesRef.current < 45) return;
+
+    const avg = accRef.current / framesRef.current;
+    accRef.current = 0;
+    framesRef.current = 0;
+    if (cooldownRef.current > 0) return;
+
+    let next = currentRef.current;
+    if (avg > 1 / 32) {
+      next = Math.max(min, currentRef.current - 0.25);
+    } else if (avg < 1 / 70 && currentRef.current < max) {
+      next = Math.min(max, currentRef.current + 0.25);
+    } else {
+      return;
+    }
+
+    if (Math.abs(next - currentRef.current) < 0.01) return;
+    currentRef.current = next;
+    setDpr(next);
+    cooldownRef.current = 1.2;
+  });
+
+  return null;
+}
+
+/**
  * Full-screen interactive 3D Christmas world combining:
  * - Velvet curtain reveal with ice-skating penguin & "Hi!" greeting
  * - Responsive camera & proportional scales across desktop and mobile devices
@@ -75,15 +130,15 @@ export default function ChristmasExperience() {
   const [showMerryChristmas, setShowMerryChristmas] = useState(false);
   const [activeLetterId, setActiveLetterId] = useState<string | null>(null);
   const [isDraggingObject, setIsDraggingObject] = useState(false);
-  const [burstEvents, setBurstEvents] = useState<SnowBurstEvent[]>([]);
   const [greetSignal, setGreetSignal] = useState(0);
   const [viewport, setViewport] = useState({ width: 1280, height: 800 });
+  const [quality] = useState(() => detectPerformanceProfile());
 
   const [penguinSpeech, setPenguinSpeech] = useState<string | null>(null);
   const [snowmanSpeech, setSnowmanSpeech] = useState<string | null>(null);
 
-  const { progress } = useProgress();
   const physicsWorldRef = useRef<ScenePhysicsWorld>(createPhysicsWorld());
+  const burstQueueRef = useRef<SnowBurstEvent[]>([]);
   const openProgressRef = useRef(0);
   const tugStrengthRef = useRef(0);
   const burstIdRef = useRef(1);
@@ -141,7 +196,12 @@ export default function ChristmasExperience() {
   const spawnBurst = useCallback(
     (origin: [number, number, number], palette: 'snow' | 'gold' = 'snow') => {
       const id = burstIdRef.current++;
-      setBurstEvents((prev) => [...prev.slice(-8), { id, origin, createdAt: Date.now(), palette }]);
+      const queue = burstQueueRef.current;
+      queue.push({ id, origin, createdAt: Date.now(), palette });
+      // Keep the queue bounded if many wake events fire between frames.
+      if (queue.length > 24) {
+        queue.splice(0, queue.length - 24);
+      }
     },
     []
   );
@@ -292,23 +352,46 @@ export default function ChristmasExperience() {
     [playSparkleChime]
   );
 
-  const isMobile = layout.tier === 'mobile_portrait' || layout.tier === 'mobile_landscape';
   const canInteract = phase === 'revealed' && activeLetterId === null;
   const activeLetter = activeLetterId ? CHRISTMAS_LETTERS[activeLetterId] ?? null : null;
+
+  const glConfig = useMemo(
+    () => ({
+      antialias: quality.antialias,
+      powerPreference: 'high-performance' as const,
+      toneMapping: THREE.ACESFilmicToneMapping,
+      toneMappingExposure: 1.08,
+      alpha: false,
+      stencil: false,
+      depth: true,
+    }),
+    [quality.antialias]
+  );
+
+  const cameraConfig = useMemo(
+    () => ({
+      fov: 42,
+      near: 0.1,
+      far: 65,
+      position: layout.cameraPos,
+    }),
+    [layout.cameraPos]
+  );
 
   return (
     <main className="relative h-dvh w-screen select-none overflow-hidden bg-[#19080a]">
       <Canvas
-        shadows
-        dpr={isMobile ? [1, 1.5] : [1, 2]}
-        camera={{ fov: 42, near: 0.1, far: 65, position: layout.cameraPos }}
-        gl={{
-          antialias: true,
-          powerPreference: 'high-performance',
-          toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.08,
-        }}
+        shadows={quality.shadows}
+        dpr={quality.initialDpr}
+        camera={cameraConfig}
+        gl={glConfig}
       >
+        <AdaptiveDpr
+          initial={quality.initialDpr}
+          min={quality.minDpr}
+          max={quality.maxDpr}
+        />
+
         <ResponsiveRig
           phase={phase}
           layout={layout}
@@ -319,10 +402,18 @@ export default function ChristmasExperience() {
         <VelvetCurtains
           openProgressRef={openProgressRef}
           tugStrengthRef={tugStrengthRef}
+          segments={quality.curtainSegments}
         />
 
-        <EnvironmentStage onSceneClick={handleSnowBurst} canInteract={canInteract} />
-        <SnowSystem burstEvents={burstEvents} isMobile={isMobile} />
+        <EnvironmentStage
+          onSceneClick={handleSnowBurst}
+          canInteract={canInteract}
+          shadowMapSize={quality.shadowMapSize}
+        />
+        <SnowSystem
+          burstQueueRef={burstQueueRef}
+          flakeCount={quality.snowFlakes}
+        />
 
         <Suspense fallback={null}>
           <SceneReadinessWatcher onReady={handleSceneReady} />
@@ -382,7 +473,6 @@ export default function ChristmasExperience() {
 
       <SceneHUD
         phase={phase}
-        loadProgress={progress}
         isPlaying={isPlaying}
         showMerryChristmas={showMerryChristmas}
         lightPattern={lightPattern}

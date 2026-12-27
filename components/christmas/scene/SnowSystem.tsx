@@ -6,8 +6,8 @@ import * as THREE from 'three';
 import { SnowBurstEvent } from '../types';
 
 interface SnowSystemProps {
-  burstEvents: SnowBurstEvent[];
-  isMobile?: boolean;
+  burstQueueRef: React.MutableRefObject<SnowBurstEvent[]>;
+  flakeCount: number;
 }
 
 const SNOW_VERTEX_SHADER = /* glsl */ `
@@ -117,10 +117,9 @@ function createSeededRandom(seed: number) {
  * Renders layered 3D falling snow across depth planes plus a pre-allocated
  * particle pool for interactive magical snow/sparkle bursts on click.
  */
-export function SnowSystem({ burstEvents, isMobile = false }: SnowSystemProps) {
-  const flakeCount = isMobile ? 950 : 1550;
-
+export function SnowSystem({ burstQueueRef, flakeCount }: SnowSystemProps) {
   const snowMatRef = useRef<THREE.ShaderMaterial>(null);
+  const burstMatRef = useRef<THREE.ShaderMaterial>(null);
   const burstGeomRef = useRef<THREE.BufferGeometry>(null);
 
   const snowGeometry = useMemo(() => {
@@ -187,9 +186,27 @@ export function SnowSystem({ burstEvents, isMobile = false }: SnowSystemProps) {
     }))
   );
   const cursorRef = useRef(0);
-  const lastProcessedIdRef = useRef(0);
+  const activeCountRef = useRef(0);
 
   useEffect(() => {
+    const geom = burstGeomRef.current;
+    if (!geom) return;
+    (geom.attributes.position as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
+    (geom.attributes.aAlpha as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
+  }, []);
+
+  useFrame((state, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const dpr = state.viewport.dpr;
+
+    if (snowMatRef.current) {
+      snowMatRef.current.uniforms.uTime.value = state.clock.elapsedTime;
+      snowMatRef.current.uniforms.uPixelRatio.value = dpr;
+    }
+    if (burstMatRef.current) {
+      burstMatRef.current.uniforms.uPixelRatio.value = dpr;
+    }
+
     const geom = burstGeomRef.current;
     if (!geom) return;
 
@@ -197,71 +214,61 @@ export function SnowSystem({ burstEvents, isMobile = false }: SnowSystemProps) {
     const sizeAttr = geom.attributes.aSize as THREE.BufferAttribute;
     const alphaAttr = geom.attributes.aAlpha as THREE.BufferAttribute;
     const colorAttr = geom.attributes.aColor as THREE.BufferAttribute;
-
     const posArr = posAttr.array as Float32Array;
     const sizeArr = sizeAttr.array as Float32Array;
     const alphaArr = alphaAttr.array as Float32Array;
     const colorArr = colorAttr.array as Float32Array;
 
-    let added = false;
-    for (const evt of burstEvents) {
-      if (evt.id <= lastProcessedIdRef.current) continue;
-      lastProcessedIdRef.current = evt.id;
-      added = true;
+    let anySpawned = false;
+    const queue = burstQueueRef.current;
+    if (queue.length > 0) {
+      for (let q = 0; q < queue.length; q++) {
+        const evt = queue[q];
+        anySpawned = true;
 
-      const count = 48;
-      const isGold = evt.palette === 'gold';
-      for (let i = 0; i < count; i++) {
-        const idx = cursorRef.current;
-        cursorRef.current = (cursorRef.current + 1) % MAX_BURST_PARTICLES;
+        const count = 48;
+        const isGold = evt.palette === 'gold';
+        for (let i = 0; i < count; i++) {
+          const idx = cursorRef.current;
+          cursorRef.current = (cursorRef.current + 1) % MAX_BURST_PARTICLES;
 
-        const p = particlesRef.current[idx];
-        const theta = Math.random() * Math.PI * 2;
-        const phi = Math.acos(2 * Math.random() - 1);
-        const speed = 0.65 + Math.random() * 1.45;
+          const p = particlesRef.current[idx];
+          if (!p.active) activeCountRef.current += 1;
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2 * Math.random() - 1);
+          const speed = 0.65 + Math.random() * 1.45;
 
-        p.active = true;
-        p.age = 0;
-        p.life = 0.85 + Math.random() * 0.65;
-        p.vx = Math.sin(phi) * Math.cos(theta) * speed;
-        p.vy = Math.abs(Math.cos(phi)) * speed * 1.15 + 0.55;
-        p.vz = Math.sin(phi) * Math.sin(theta) * speed;
+          p.active = true;
+          p.age = 0;
+          p.life = 0.85 + Math.random() * 0.65;
+          p.vx = Math.sin(phi) * Math.cos(theta) * speed;
+          p.vy = Math.abs(Math.cos(phi)) * speed * 1.15 + 0.55;
+          p.vz = Math.sin(phi) * Math.sin(theta) * speed;
 
-        posArr[idx * 3] = evt.origin[0];
-        posArr[idx * 3 + 1] = evt.origin[1];
-        posArr[idx * 3 + 2] = evt.origin[2];
+          posArr[idx * 3] = evt.origin[0];
+          posArr[idx * 3 + 1] = evt.origin[1];
+          posArr[idx * 3 + 2] = evt.origin[2];
 
-        sizeArr[idx] = 0.08 + Math.random() * 0.11;
-        alphaArr[idx] = 1;
+          sizeArr[idx] = 0.08 + Math.random() * 0.11;
+          alphaArr[idx] = 1;
 
-        const goldMix = isGold ? 0.85 : Math.random() * 0.45;
-        colorArr[idx * 3] = 1.0;
-        colorArr[idx * 3 + 1] = THREE.MathUtils.lerp(0.97, 0.84, goldMix);
-        colorArr[idx * 3 + 2] = THREE.MathUtils.lerp(0.94, 0.48, goldMix);
+          const goldMix = isGold ? 0.85 : Math.random() * 0.45;
+          colorArr[idx * 3] = 1.0;
+          colorArr[idx * 3 + 1] = THREE.MathUtils.lerp(0.97, 0.84, goldMix);
+          colorArr[idx * 3 + 2] = THREE.MathUtils.lerp(0.94, 0.48, goldMix);
+        }
       }
+      queue.length = 0;
     }
 
-    if (added) {
+    if (anySpawned) {
       posAttr.needsUpdate = true;
       sizeAttr.needsUpdate = true;
       alphaAttr.needsUpdate = true;
       colorAttr.needsUpdate = true;
     }
-  }, [burstEvents]);
 
-  useFrame((state, delta) => {
-    const dt = Math.min(delta, 0.05);
-    if (snowMatRef.current) {
-      snowMatRef.current.uniforms.uTime.value = state.clock.elapsedTime;
-    }
-
-    const geom = burstGeomRef.current;
-    if (!geom) return;
-
-    const posAttr = geom.attributes.position as THREE.BufferAttribute;
-    const alphaAttr = geom.attributes.aAlpha as THREE.BufferAttribute;
-    const posArr = posAttr.array as Float32Array;
-    const alphaArr = alphaAttr.array as Float32Array;
+    if (activeCountRef.current <= 0) return;
 
     let anyActive = false;
     const particles = particlesRef.current;
@@ -273,6 +280,7 @@ export function SnowSystem({ burstEvents, isMobile = false }: SnowSystemProps) {
       p.age += dt;
       if (p.age >= p.life) {
         p.active = false;
+        activeCountRef.current -= 1;
         alphaArr[i] = 0;
         continue;
       }
@@ -316,6 +324,7 @@ export function SnowSystem({ burstEvents, isMobile = false }: SnowSystemProps) {
           <bufferAttribute attach="attributes-aColor" args={[burstColors, 3]} />
         </bufferGeometry>
         <shaderMaterial
+          ref={burstMatRef}
           vertexShader={BURST_VERTEX_SHADER}
           fragmentShader={BURST_FRAGMENT_SHADER}
           transparent

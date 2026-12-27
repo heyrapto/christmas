@@ -1,10 +1,10 @@
 'use client';
 
+import { useProgress } from '@react-three/drei';
 import { ExperiencePhase, LIGHT_PATTERN_LABELS, LightPattern } from '../types';
 
 interface SceneHUDProps {
   phase: ExperiencePhase;
-  loadProgress: number;
   isPlaying: boolean;
   showMerryChristmas: boolean;
   lightPattern: LightPattern;
@@ -19,9 +19,29 @@ interface SceneHUDProps {
  * - "Merry Christmas" typography reveal after curtains open & music begins
  * - Subtle music pause/resume pill and transient light-pattern whisper after reveal
  */
+/**
+ * Isolated loader progress subscriber so asset-loading store updates only
+ * re-render this tiny leaf instead of the whole 3D experience tree.
+ */
+function LoadingProgress() {
+  const { progress } = useProgress();
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <div className="h-px w-36 overflow-hidden bg-[#d4a56a]/20">
+        <div
+          className="h-full bg-gradient-to-r from-[#b88649] via-[#f2d6a2] to-[#b88649] transition-all duration-300"
+          style={{ width: `${Math.max(8, Math.round(progress))}%` }}
+        />
+      </div>
+      <span className="text-xs tracking-[0.2em] text-[#e5c799]/60">
+        Preparing the stage…
+      </span>
+    </div>
+  );
+}
+
 export function SceneHUD({
   phase,
-  loadProgress,
   isPlaying,
   showMerryChristmas,
   lightPattern,
@@ -55,17 +75,7 @@ export function SceneHUD({
             </p>
 
             {phase === 'loading' ? (
-              <div className="flex flex-col items-center gap-3">
-                <div className="h-px w-36 overflow-hidden bg-[#d4a56a]/20">
-                  <div
-                    className="h-full bg-gradient-to-r from-[#b88649] via-[#f2d6a2] to-[#b88649] transition-all duration-300"
-                    style={{ width: `${Math.max(8, Math.round(loadProgress))}%` }}
-                  />
-                </div>
-                <span className="text-xs tracking-[0.2em] text-[#e5c799]/60">
-                  Preparing the stage…
-                </span>
-              </div>
+              <LoadingProgress />
             ) : (
               <button
                 type="button"

@@ -8,6 +8,8 @@ import { getSnowSurfaceY } from './snowSurface';
 interface EnvironmentStageProps {
   onSceneClick: (point: [number, number, number], palette?: 'snow' | 'gold') => void;
   canInteract: boolean;
+  /** 0 disables shadows entirely (low-end tier). */
+  shadowMapSize: number;
 }
 
 const SKY_VERTEX_SHADER = /* glsl */ `
@@ -51,8 +53,13 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
  * Renders the dark chocolate-brown / warm charcoal night sky dome, soft atmospheric
  * lighting, fog, and sculpted snow-covered ground that melts smoothly into the night.
  */
-export function EnvironmentStage({ onSceneClick, canInteract }: EnvironmentStageProps) {
+export function EnvironmentStage({
+  onSceneClick,
+  canInteract,
+  shadowMapSize,
+}: EnvironmentStageProps) {
   const pointerDownPos = useRef<{ x: number; y: number } | null>(null);
+  const shadowsEnabled = shadowMapSize > 0;
 
   const skyMaterial = useMemo(
     () =>
@@ -156,8 +163,8 @@ export function EnvironmentStage({ onSceneClick, canInteract }: EnvironmentStage
         position={[-4.5, 7.2, 5.2]}
         intensity={1.65}
         color="#ffe6c4"
-        castShadow
-        shadow-mapSize={[2048, 2048]}
+        castShadow={shadowsEnabled}
+        shadow-mapSize={[Math.max(1, shadowMapSize), Math.max(1, shadowMapSize)]}
         shadow-bias={-0.0004}
         shadow-normalBias={0.025}
         shadow-camera-near={1}
@@ -170,9 +177,6 @@ export function EnvironmentStage({ onSceneClick, canInteract }: EnvironmentStage
 
       {/* Subtle cool-amber back rim light to sculpt snow silhouettes */}
       <directionalLight position={[4.8, 4.2, -4.5]} intensity={0.72} color="#b7c6db" />
-
-      {/* Subtle warm burgundy-gold underglow bounce */}
-      <pointLight position={[-2.2, 1.4, 2.8]} intensity={0.85} distance={7} color="#ffb980" />
 
       {/* Sculpted snow-covered ground */}
       <mesh

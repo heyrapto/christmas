@@ -9,6 +9,8 @@ interface VelvetCurtainsProps {
   openProgressRef: React.MutableRefObject<number>;
   /** Subtle horizontal nudge when the penguin tugs/brushes the curtain seam */
   tugStrengthRef: React.MutableRefObject<number>;
+  /** Plane subdivision [widthSegments, heightSegments] scaled by device quality */
+  segments?: [number, number];
 }
 
 const VERTEX_SHADER = /* glsl */ `
@@ -143,7 +145,11 @@ const FRAGMENT_SHADER = /* glsl */ `
  * Pair of 3D dark burgundy velvet curtains aligned cleanly across the camera frustum.
  * Parts smoothly to reveal the Christmas stage behind them.
  */
-export function VelvetCurtains({ openProgressRef, tugStrengthRef }: VelvetCurtainsProps) {
+export function VelvetCurtains({
+  openProgressRef,
+  tugStrengthRef,
+  segments = [56, 40],
+}: VelvetCurtainsProps) {
   const groupRef = useRef<THREE.Group>(null);
   const { camera, size } = useThree();
 
@@ -229,7 +235,7 @@ export function VelvetCurtains({ openProgressRef, tugStrengthRef }: VelvetCurtai
   return (
     <group ref={groupRef} renderOrder={2}>
       <mesh position={[-halfOverlap, 0, 0]}>
-        <planeGeometry args={[panelWidth, panelHeight, 56, 40]} />
+        <planeGeometry args={[panelWidth, panelHeight, segments[0], segments[1]]} />
         <shaderMaterial
           ref={leftMatRef}
           vertexShader={VERTEX_SHADER}
@@ -241,7 +247,7 @@ export function VelvetCurtains({ openProgressRef, tugStrengthRef }: VelvetCurtai
         />
       </mesh>
       <mesh position={[halfOverlap, 0, 0.025]}>
-        <planeGeometry args={[panelWidth, panelHeight, 56, 40]} />
+        <planeGeometry args={[panelWidth, panelHeight, segments[0], segments[1]]} />
         <shaderMaterial
           ref={rightMatRef}
           vertexShader={VERTEX_SHADER}

@@ -18,10 +18,13 @@ export function useChristmasAudio() {
   const [hasStarted, setHasStarted] = useState(false);
 
   useEffect(() => {
-    const audio = new Audio(MUSIC_SRC);
+    // Defer downloading the 3MB soundtrack until the first user gesture so it
+    // never competes with the 3D scene assets during initial page load.
+    const audio = new Audio();
     audio.loop = true;
-    audio.preload = 'auto';
+    audio.preload = 'none';
     audio.volume = 0;
+    audio.src = MUSIC_SRC;
     audioRef.current = audio;
 
     const handleEnded = () => setIsPlaying(false);
@@ -80,6 +83,11 @@ export function useChristmasAudio() {
   );
 
   const unlockAudio = useCallback(() => {
+    const audio = audioRef.current;
+    if (audio && audio.preload !== 'auto') {
+      audio.preload = 'auto';
+      audio.load();
+    }
     if (!audioCtxRef.current && typeof window !== 'undefined') {
       const AudioCtx =
         window.AudioContext ||

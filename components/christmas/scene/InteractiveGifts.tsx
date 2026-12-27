@@ -92,7 +92,6 @@ function GiftBox({
   const lidGroupRef = useRef<THREE.Group>(null);
   const boxGroupRef = useRef<THREE.Group>(null);
   const letterGroupRef = useRef<THREE.Group>(null);
-  const innerLightRef = useRef<THREE.PointLight>(null);
 
   const openValRef = useRef(0);
   const popImpulseRef = useRef(0);
@@ -244,10 +243,6 @@ function GiftBox({
       const ls = o * (letterHovered ? 1.18 : 1.0);
       letterGroupRef.current.scale.setScalar(Math.max(0.001, ls));
     }
-
-    if (innerLightRef.current) {
-      innerLightRef.current.intensity = openValRef.current * 1.35;
-    }
   });
 
   const handleLetterPointerDown = (e: ThreeEvent<PointerEvent>) => {
@@ -313,13 +308,6 @@ function GiftBox({
             side={THREE.DoubleSide}
           />
         </mesh>
-        <pointLight
-          ref={innerLightRef}
-          position={[0, baseHeight + 0.08, 0]}
-          color="#ffd788"
-          intensity={0}
-          distance={1.6}
-        />
 
         {/* Hinged lid group */}
         <group ref={lidGroupRef} position={[0, baseHeight, -d * 0.52]}>

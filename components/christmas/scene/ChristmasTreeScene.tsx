@@ -76,7 +76,6 @@ export function ChristmasTreeScene({
 
   const starHaloRef = useRef<THREE.Sprite>(null);
   const treeLightRef = useRef<THREE.PointLight>(null);
-  const starLightRef = useRef<THREE.PointLight>(null);
 
   const starGlowTexture = useMemo(
     () => createRadialGlowTexture('rgba(255, 240, 194, 0.95)', 'rgba(255, 198, 108, 0.36)'),
@@ -210,9 +209,6 @@ export function ChristmasTreeScene({
     if (starMatRef.current) {
       starMatRef.current.emissiveIntensity = starPulse;
     }
-    if (starLightRef.current) {
-      starLightRef.current.intensity = 1.1 + Math.sin(t * 2.0) * 0.25;
-    }
     if (starHaloRef.current) {
       const s = 0.72 + Math.sin(t * 2.0) * 0.08;
       starHaloRef.current.scale.set(s, s, 1);
@@ -299,7 +295,7 @@ export function ChristmasTreeScene({
                 onPointerDown={handlePointerDown}
                 onPointerUp={handleTreeClick}
               >
-                <sphereGeometry args={[orn.scale, 20, 20]} />
+                <sphereGeometry args={[orn.scale, 12, 12]} />
                 <meshStandardMaterial
                   color={orn.color}
                   roughness={0.16}
@@ -337,15 +333,6 @@ export function ChristmasTreeScene({
           blending={THREE.AdditiveBlending}
         />
       </sprite>
-      <pointLight
-        ref={starLightRef}
-        position={[0, 2.18 * treeScale, 0.15]}
-        color="#ffd788"
-        intensity={1.15}
-        distance={3.2}
-      />
-
-      {/* Warm internal tree glow lighting nearby ornaments, gifts, and snow */}
       <pointLight
         ref={treeLightRef}
         position={[0, 1.35, 0.55]}

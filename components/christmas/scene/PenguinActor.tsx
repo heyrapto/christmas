@@ -28,7 +28,7 @@ interface PenguinActorProps {
   onDragStateChange: (dragging: boolean) => void;
 }
 
-type CameoStage = 'idle' | 'to_snowman' | 'greet' | 'to_center' | 'to_home';
+type CameoStage = 'cruising' | 'to_snowman' | 'greet' | 'to_loop' | 'free';
 
 function easeInOutCubic(t: number) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -85,11 +85,20 @@ export function PenguinActor({
   const wakeAccumRef = useRef(0);
   const customHomeRef = useRef(new THREE.Vector3(...layout.penguinHome));
   const hasUserMovedRef = useRef(false);
-  const cameoTimerRef = useRef(10.0);
-  const cameoStageRef = useRef<CameoStage>('idle');
+  const cameoTimerRef = useRef(10);
+  const cameoStageRef = useRef<CameoStage>('to_loop');
   const cameoProgressRef = useRef(0);
   const greetedThisVisitRef = useRef(false);
   const coastingRef = useRef(false);
+
+  // Continuous skating loop state
+  const loopThetaRef = useRef(0);
+  const cruiseInitializedRef = useRef(false);
+  const stageNeedsPrepareRef = useRef(true);
+  const stageStartRef = useRef(new THREE.Vector3());
+  const stageTargetRef = useRef(new THREE.Vector3());
+  const stageTargetThetaRef = useRef(0);
+  const stageDurationRef = useRef(1.5);
 
   const camForward = useMemo(() => new THREE.Vector3(), []);
   const camRight = useMemo(() => new THREE.Vector3(), []);
@@ -101,9 +110,36 @@ export function PenguinActor({
     () => new THREE.Vector3(...layout.snowmanVisitPos),
     [layout.snowmanVisitPos]
   );
-  const centerPauseVec = useMemo(
-    () => new THREE.Vector3(...layout.centerPausePos),
-    [layout.centerPausePos]
+
+  // Elliptical patrol path around the clearing, shifted away from the snowman so
+  // the penguin can skate laps without clipping the tree, snowman, or playfield edge.
+  const skatingLoop = useMemo(() => {
+    const playRadius = layout.maxPlayRadius;
+    const snowmanX = layout.snowmanPos[0];
+    return {
+      cx: Math.max(-0.55, Math.min(-0.15, -snowmanX * 0.28)),
+      cz: -playRadius * 0.04,
+      rx: playRadius * 0.56,
+      rz: playRadius * 0.48,
+    };
+  }, [layout.maxPlayRadius, layout.snowmanPos]);
+
+  const thetaOfLoopPoint = useCallback(
+    (x: number, z: number) =>
+      Math.atan2(
+        (z - skatingLoop.cz) / skatingLoop.rz,
+        (x - skatingLoop.cx) / skatingLoop.rx
+      ),
+    [skatingLoop]
+  );
+
+  const setLoopPoint = useCallback(
+    (theta: number, out: THREE.Vector3) => {
+      const x = skatingLoop.cx + skatingLoop.rx * Math.cos(theta);
+      const z = skatingLoop.cz + skatingLoop.rz * Math.sin(theta);
+      return out.set(x, getSnowSurfaceY(x, z), z);
+    },
+    [skatingLoop]
   );
 
   const clonedScene = useMemo(() => {
@@ -138,10 +174,11 @@ export function PenguinActor({
     spinImpulseRef.current = 1;
     const p = physicsWorldRef.current.penguin;
     onSparkleBurst([p.x, getSnowSurfaceY(p.x, p.z) + 0.14, p.z], 'snow');
-    if (cameoStageRef.current === 'idle') {
+    if (cameoStageRef.current === 'cruising') {
       cameoStageRef.current = 'to_snowman';
       cameoProgressRef.current = 0;
       greetedThisVisitRef.current = false;
+      stageNeedsPrepareRef.current = true;
     }
   }, [onSparkleBurst, phase, physicsWorldRef]);
 
@@ -150,8 +187,9 @@ export function PenguinActor({
       const p = physicsWorldRef.current.penguin;
       p.isDragging = false;
       hasUserMovedRef.current = true;
-      cameoStageRef.current = 'idle';
+      cameoStageRef.current = 'free';
       cameoProgressRef.current = 0;
+      stageNeedsPrepareRef.current = false;
       cameoTimerRef.current = 14 + Math.random() * 6;
 
       // Preserve flick/fling momentum so penguin coasts on skates and collides with gifts/tree
@@ -200,6 +238,13 @@ export function PenguinActor({
       physicsWorldRef.current.penguin.z = layout.penguinHome[2];
       physicsWorldRef.current.penguin.vx = 0;
       physicsWorldRef.current.penguin.vz = 0;
+      cameoStageRef.current = 'to_loop';
+      cameoProgressRef.current = 0;
+      stageNeedsPrepareRef.current = true;
+      cruiseInitializedRef.current = false;
+      coastingRef.current = false;
+      spinImpulseRef.current = 0;
+      cameoTimerRef.current = 9 + Math.random() * 3;
     }
   }, [dragPosRef, layout.penguinHome, phase, physicsWorldRef]);
 
@@ -394,6 +439,8 @@ export function PenguinActor({
       cancelDrag();
       pBody.isDragging = false;
       coastingRef.current = true;
+      cameoStageRef.current = 'free';
+      cameoProgressRef.current = 0;
     }
 
     if (isDragging && pBody.stunTimer <= 0) {
@@ -444,10 +491,16 @@ export function PenguinActor({
 
     pBody.isDragging = false;
 
+    // If a collision knocked the cruising penguin off its lap, play out recoil first.
+    if (cameoStageRef.current === 'cruising' && pBody.stunTimer > 0) {
+      cameoStageRef.current = 'free';
+      coastingRef.current = true;
+      cameoProgressRef.current = 0;
+    }
+
     // Coasting after flick OR stunned bonk recoil off the Christmas tree / snowman
-    // (Only runs when not in an active autonomous cameo skate!)
     const currentSpeed = Math.hypot(pBody.vx, pBody.vz);
-    if (cameoStageRef.current === 'idle' && (coastingRef.current || pBody.stunTimer > 0)) {
+    if (cameoStageRef.current === 'free' && (coastingRef.current || pBody.stunTimer > 0)) {
       pBody.x += pBody.vx * dt;
       pBody.z += pBody.vz * dt;
       const iceFriction = Math.exp(-3.1 * dt);
@@ -497,41 +550,25 @@ export function PenguinActor({
           onGreetSnowman();
           onMeetSnowman();
         }
+
+        // Once at rest, smoothly glide back onto the skating loop.
+        cameoStageRef.current = 'to_loop';
+        cameoProgressRef.current = 0;
+        stageNeedsPrepareRef.current = true;
       }
       return;
     }
 
-    // --- ACT 3: REVEALED IDLE & AUTONOMOUS CAMEO SLALOMS ---
+    // --- ACT 3: REVEALED CONTINUOUS SKATING LOOP & SNOWMAN CAMEOS ---
+    if (cameoStageRef.current === 'free') {
+      cameoStageRef.current = 'to_loop';
+      cameoProgressRef.current = 0;
+      stageNeedsPrepareRef.current = true;
+    }
+
     spinImpulseRef.current = Math.max(0, spinImpulseRef.current - dt * 1.15);
     const spinOffset = easeInOutCubic(1 - spinImpulseRef.current) * Math.PI * 2;
     const isSpinning = spinImpulseRef.current > 0.001;
-
-    if (cameoStageRef.current === 'idle') {
-      cameoTimerRef.current -= animDt;
-      pBody.x = THREE.MathUtils.lerp(pBody.x, customHomeRef.current.x, dt * 5);
-      pBody.z = THREE.MathUtils.lerp(pBody.z, customHomeRef.current.z, dt * 5);
-      pBody.vx = 0;
-      pBody.vz = 0;
-
-      const groundY = getSnowSurfaceY(pBody.x, pBody.z);
-      root.position.set(pBody.x, groundY, pBody.z);
-      dragPosRef.current.set(pBody.x, groundY, pBody.z);
-
-      const baseIdleRot = 0.42 + Math.sin(t * 0.7) * 0.15;
-      pBody.heading = isSpinning
-        ? baseIdleRot + spinOffset
-        : lerpAngle(pBody.heading, baseIdleRot, dt * 3);
-      root.rotation.y = pBody.heading;
-      tilt.rotation.z = Math.sin(t * 1.5) * 0.045;
-      tilt.rotation.x = Math.sin(t * 1.1) * 0.02;
-
-      if (cameoTimerRef.current <= 0) {
-        cameoStageRef.current = 'to_snowman';
-        cameoProgressRef.current = 0;
-        greetedThisVisitRef.current = false;
-      }
-      return;
-    }
 
     const skateStep = (
       from: THREE.Vector3,
@@ -599,8 +636,37 @@ export function PenguinActor({
       return false;
     };
 
-    if (cameoStageRef.current === 'to_snowman') {
-      skateStep(customHomeRef.current, snowmanVisitVec, 3.2, 'greet');
+    if (cameoStageRef.current === 'to_loop') {
+      if (stageNeedsPrepareRef.current) {
+        stageNeedsPrepareRef.current = false;
+        const groundY = getSnowSurfaceY(pBody.x, pBody.z);
+        stageStartRef.current.set(pBody.x, groundY, pBody.z);
+        const theta = thetaOfLoopPoint(pBody.x, pBody.z);
+        setLoopPoint(theta, stageTargetRef.current);
+        stageTargetThetaRef.current = theta;
+        const dist = stageStartRef.current.distanceTo(stageTargetRef.current);
+        stageDurationRef.current = Math.max(0.6, Math.min(2.6, dist / 1.25));
+      }
+      if (
+        skateStep(
+          stageStartRef.current,
+          stageTargetRef.current,
+          stageDurationRef.current,
+          'cruising'
+        )
+      ) {
+        loopThetaRef.current = stageTargetThetaRef.current;
+        cruiseInitializedRef.current = true;
+      }
+    } else if (cameoStageRef.current === 'to_snowman') {
+      if (stageNeedsPrepareRef.current) {
+        stageNeedsPrepareRef.current = false;
+        const groundY = getSnowSurfaceY(pBody.x, pBody.z);
+        stageStartRef.current.set(pBody.x, groundY, pBody.z);
+        const dist = stageStartRef.current.distanceTo(snowmanVisitVec);
+        stageDurationRef.current = Math.max(1.2, Math.min(3.4, dist / 1.25));
+      }
+      skateStep(stageStartRef.current, snowmanVisitVec, stageDurationRef.current, 'greet');
     } else if (cameoStageRef.current === 'greet') {
       // Dwell long enough for the penguin & snowman bubble conversation to play out comfortably!
       cameoProgressRef.current += animDt / 9.4;
@@ -636,14 +702,70 @@ export function PenguinActor({
         onSparkleBurst([layout.snowmanPos[0] - 0.35, 0.75, layout.snowmanPos[2] + 0.3], 'snow');
       }
       if (p >= 1) {
-        cameoStageRef.current = 'to_center';
+        cameoStageRef.current = 'to_loop';
         cameoProgressRef.current = 0;
+        stageNeedsPrepareRef.current = true;
+        cameoTimerRef.current = 14 + Math.random() * 6;
       }
-    } else if (cameoStageRef.current === 'to_center') {
-      skateStep(snowmanVisitVec, centerPauseVec, 2.5, 'to_home');
-    } else if (cameoStageRef.current === 'to_home') {
-      if (skateStep(centerPauseVec, customHomeRef.current, 2.4, 'idle')) {
-        cameoTimerRef.current = 16 + Math.random() * 6;
+    } else if (cameoStageRef.current === 'cruising') {
+      // Continuous ice-skating laps around the clearing.
+      if (!cruiseInitializedRef.current) {
+        loopThetaRef.current = thetaOfLoopPoint(pBody.x, pBody.z);
+        cruiseInitializedRef.current = true;
+      }
+
+      cameoTimerRef.current -= animDt;
+      if (cameoTimerRef.current <= 0) {
+        cameoStageRef.current = 'to_snowman';
+        cameoProgressRef.current = 0;
+        greetedThisVisitRef.current = false;
+        stageNeedsPrepareRef.current = true;
+        return;
+      }
+
+      const theta = loopThetaRef.current;
+      const speed =
+        (1.1 + layout.penguinScale * 0.35) * (1 + Math.sin(theta * 2) * 0.1);
+      const tangentX = -skatingLoop.rx * Math.sin(theta);
+      const tangentZ = skatingLoop.rz * Math.cos(theta);
+      const localRadius = Math.max(0.1, Math.hypot(tangentX, tangentZ));
+      const nextTheta = theta + (speed * animDt) / localRadius;
+      loopThetaRef.current = nextTheta;
+
+      const nextX = skatingLoop.cx + skatingLoop.rx * Math.cos(nextTheta);
+      const nextZ = skatingLoop.cz + skatingLoop.rz * Math.sin(nextTheta);
+      const groundY = getSnowSurfaceY(nextX, nextZ);
+
+      const prevX = pBody.x;
+      const prevZ = pBody.z;
+      const stepDist = Math.hypot(nextX - prevX, nextZ - prevZ);
+      const invDt = 1 / Math.max(0.008, dt);
+
+      pBody.x = nextX;
+      pBody.z = nextZ;
+      pBody.vx = (nextX - prevX) * invDt;
+      pBody.vz = (nextZ - prevZ) * invDt;
+
+      root.position.set(nextX, groundY, nextZ);
+      dragPosRef.current.set(nextX, groundY, nextZ);
+
+      if (stepDist > 0.0003) {
+        const heading = Math.atan2(
+          -skatingLoop.rx * Math.sin(nextTheta),
+          skatingLoop.rz * Math.cos(nextTheta)
+        );
+        pBody.heading = lerpAngle(pBody.heading, heading, Math.min(1, dt * 12));
+      }
+      root.rotation.y = isSpinning ? pBody.heading + spinOffset : pBody.heading;
+
+      // Inward lean for the looping turn with a subtle carving oscillation
+      tilt.rotation.z = -0.14 + Math.sin(nextTheta * 6) * 0.06;
+      tilt.rotation.x = 0.085;
+
+      wakeAccumRef.current += stepDist;
+      if (wakeAccumRef.current > 0.34) {
+        wakeAccumRef.current = 0;
+        onSnowWake([nextX, groundY + 0.05, nextZ]);
       }
     }
   });
